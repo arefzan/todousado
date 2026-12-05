@@ -211,7 +211,7 @@ table.xl{border-collapse:collapse;width:100%;font-size:14px}
       <div class="box">
         <h3 id="formTitle">Registrar artículo</h3>
         <form id="pForm" novalidate>
-          <label for="pDep">Departamento <i>*</i></label><select class="f" id="pDep"><option value="papa">Papá · Electrónica</option><option value="mama">Mamá · Ropa (nueva)</option></select>
+          <label for="pDep">Departamento <i>*</i></label><select class="f" id="pDep"><option value="papa">Papá · Electrónica</option><option value="mama">Mamá · Ropa</option></select>
           <label>Foto <i>*</i></label>
           <div class="fotobox" id="fotoBox"><span id="fotoTxt">Toca para tomar o elegir la foto</span><img id="pPrev" alt="Vista previa" hidden><input id="pFoto" type="file" accept="image/*" aria-label="Foto del artículo"></div>
           <label for="pNombre">Nombre <i>*</i></label><input class="f" id="pNombre" maxlength="80" placeholder="Ej. Licuadora Oster">
@@ -533,7 +533,7 @@ function renderInv(){
 }
 function updBs(){const p=Number($("#pPrecio").value);$("#pBs").textContent=p&&T()?"= "+bs(p*T())+" a tasa BCV vigente":""}
 function setPrev(src){$("#pPrev").hidden=!src;if(src)$("#pPrev").src=src;$("#fotoTxt").hidden=!!src}
-function depForm(){const m=$("#pDep").value==="mama";$("#condRow").hidden=m;if(m&&!$("#pSeccion").value)$("#pSeccion").value="Ropa"}
+function depForm(){if($("#pDep").value==="mama"&&!$("#pSeccion").value)$("#pSeccion").value="Ropa"}
 function resetForm(){editing=null;newPhoto=null;$("#pForm").reset();$("#pDep").value=invDep==="todo"?"papa":invDep;$("#pCant").value=1;$("#pEstado").value="Muy bueno";$("#estadoRow").hidden=false;setPrev("");$("#formTitle").textContent="Registrar artículo";$("#pCancel").hidden=true;$("#pMsg").textContent="";depForm();updBs()}
 function editItem(id){const i=items.find(x=>x.id===id);if(!i)return;editing=i;newPhoto=null;$("#pDep").value=depOf(i);$("#pNombre").value=i.nombre;$("#pSeccion").value=i.seccion;$("#pPrecio").value=i.precio;$("#pCant").value=i.cantidad;$("#pCond").value=condOf(i);$("#estadoRow").hidden=condOf(i)==="Nuevo";$("#pEstado").value=i.estado||"Muy bueno";$("#pDetalle").value=i.detalle||"";setPrev(imgSrc(i.foto));depForm();$("#formTitle").textContent="Editar artículo";$("#pCancel").hidden=false;$("#pMsg").textContent="";updBs();$("#formTitle").scrollIntoView({behavior:"smooth",block:"start"})}
 const shrink = file => new Promise((ok,ko)=>{const img=new Image();img.onload=()=>{const r=Math.min(1,1000/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*r);c.height=Math.round(img.height*r);c.getContext("2d").drawImage(img,0,0,c.width,c.height);c.toBlob(b=>b?ok(b):ko(new Error("foto")),"image/jpeg",.82);URL.revokeObjectURL(img.src)};img.onerror=ko;img.src=URL.createObjectURL(file)});
@@ -681,7 +681,7 @@ $("#pCond").addEventListener("change",()=>{$("#estadoRow").hidden=$("#pCond").va
 $("#pFoto").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{newPhoto=await shrink(f);setPrev(URL.createObjectURL(newPhoto))}catch{$("#pMsg").textContent="No se pudo leer la foto"}});
 $("#pCancel").addEventListener("click",resetForm);
 $("#pForm").addEventListener("submit",async e=>{e.preventDefault();
-  const p={nombre:$("#pNombre").value.trim(),seccion:$("#pSeccion").value.trim().replace(/^./,c=>c.toUpperCase()),precio:Number($("#pPrecio").value),cantidad:parseInt($("#pCant").value),departamento:$("#pDep").value,condicion:$("#pDep").value==="mama"?"Nuevo":$("#pCond").value,estado:($("#pDep").value==="mama"||$("#pCond").value==="Nuevo")?"":$("#pEstado").value,detalle:$("#pDetalle").value.trim()};
+  const p={nombre:$("#pNombre").value.trim(),seccion:$("#pSeccion").value.trim().replace(/^./,c=>c.toUpperCase()),precio:Number($("#pPrecio").value),cantidad:parseInt($("#pCant").value),departamento:$("#pDep").value,condicion:$("#pCond").value,estado:$("#pCond").value==="Nuevo"?"":$("#pEstado").value,detalle:$("#pDetalle").value.trim()};
   const falta=[]; if(!newPhoto&&!(editing&&imgSrc(editing.foto)))falta.push("la foto"); if(!p.nombre)falta.push("el nombre"); if(!p.detalle)falta.push("la descripción"); if(!(p.precio>0))falta.push("el precio"); if(!(p.cantidad>=0))falta.push("la cantidad"); if(!p.seccion)falta.push("la sección");
   if(falta.length){$("#pMsg").textContent="Falta "+falta.join(", ")+".";return}
   const b=$("#pSave");b.disabled=true;b.textContent="Guardando…";$("#pMsg").textContent="";
