@@ -183,12 +183,14 @@ table.xl{border-collapse:collapse;width:100%;font-size:14px}
   <section class="view" id="v-vender">
     <div class="share" id="shareRow" hidden><b>Catálogo para clientes</b><a class="btn ghost" href="#catalogo" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Ver</a><button class="btn ghost" id="catCopy">Copiar link</button><a class="btn ghost" id="catWa" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Enviar por WhatsApp</a><button class="btn" id="catPdf">Descargar PDF</button></div>
     <input class="search" id="vq" placeholder="Buscar artículo…" aria-label="Buscar artículo">
+    <div class="chips" id="vdeps"></div>
     <div class="chips" id="vchips"></div>
     <div class="pgrid" id="vlist"></div>
   </section>
 
   <section class="view" id="v-caja">
     <div class="sec-h"><h2 id="cajaTitle">Caja de hoy</h2><input class="f" type="date" id="cajaFecha" style="width:auto" aria-label="Fecha de la caja"></div>
+    <div class="chips" id="cajaDeps"></div>
     <div class="stats" id="cajaStats"></div>
     <div class="scroll"><table class="xl"><thead><tr><th>Método</th><th class="n">Ventas</th><th class="n">Monto</th><th class="n">Equiv. $</th></tr></thead><tbody id="cajaMet"></tbody><tfoot id="cajaMetT"></tfoot></table></div>
     <div class="sec-h"><h2>Ventas del día</h2><button class="btn ghost" id="cajaRef">Actualizar</button></div>
@@ -197,6 +199,7 @@ table.xl{border-collapse:collapse;width:100%;font-size:14px}
 
   <section class="view" id="v-ventas">
     <div class="sec-h"><h2>Caja de ventas</h2><input class="f" type="month" id="mes" style="width:auto" aria-label="Mes"></div>
+    <div class="chips" id="mesDeps"></div>
     <div class="stats" id="mesStats"></div>
     <div class="scroll"><table class="xl" id="mesTable"></table></div>
     <p class="meta">Los montos en Bs quedan guardados con la tasa BCV del momento de cada venta. Toca un día para ver su caja.</p>
@@ -208,6 +211,7 @@ table.xl{border-collapse:collapse;width:100%;font-size:14px}
       <div class="box">
         <h3 id="formTitle">Registrar artículo</h3>
         <form id="pForm" novalidate>
+          <label for="pDep">Departamento <i>*</i></label><select class="f" id="pDep"><option value="papa">Papá · Electrónica</option><option value="mama">Mamá · Ropa (nueva)</option></select>
           <label>Foto <i>*</i></label>
           <div class="fotobox" id="fotoBox"><span id="fotoTxt">Toca para tomar o elegir la foto</span><img id="pPrev" alt="Vista previa" hidden><input id="pFoto" type="file" accept="image/*" aria-label="Foto del artículo"></div>
           <label for="pNombre">Nombre <i>*</i></label><input class="f" id="pNombre" maxlength="80" placeholder="Ej. Licuadora Oster">
@@ -219,7 +223,7 @@ table.xl{border-collapse:collapse;width:100%;font-size:14px}
           <div class="meta" id="pBs"></div>
           <label for="pSeccion">Sección <i>*</i></label><input class="f" id="pSeccion" list="secList" maxlength="40" placeholder="Ej. Hogar">
           <datalist id="secList"></datalist>
-          <div class="row2">
+          <div class="row2" id="condRow">
             <div><label for="pCond">Nuevo o usado</label><select class="f" id="pCond"><option>Usado</option><option>Nuevo</option></select></div>
             <div id="estadoRow"><label for="pEstado">Estado</label><select class="f" id="pEstado"><option>Como nuevo</option><option selected>Muy bueno</option><option>Bueno</option><option>Con detalles</option></select></div>
           </div>
@@ -228,8 +232,9 @@ table.xl{border-collapse:collapse;width:100%;font-size:14px}
         </form>
       </div>
       <div>
+        <div class="chips" id="invDeps"></div>
         <input class="search" id="invQ" placeholder="Buscar en inventario…" aria-label="Buscar en inventario">
-        <div class="scroll"><table class="xl"><thead><tr><th></th><th>Artículo</th><th>Sección</th><th class="n">Precio $</th><th class="n">Precio Bs</th><th class="n">Cant.</th><th class="n">Valor $</th><th></th></tr></thead><tbody id="invBody"></tbody><tfoot id="invFoot"></tfoot></table></div>
+        <div class="scroll"><table class="xl"><thead><tr><th></th><th>Artículo</th><th>Depto.</th><th>Sección</th><th class="n">Precio $</th><th class="n">Precio Bs</th><th class="n">Cant.</th><th class="n">Valor $</th><th></th></tr></thead><tbody id="invBody"></tbody><tfoot id="invFoot"></tfoot></table></div>
       </div>
     </div>
   </section>
@@ -317,7 +322,7 @@ const live = {
   async catalogo(){const {data,error}=await sb.rpc("tu_catalogo");if(error)throw error;return data},
   async autoTasa(){const {data,error}=await sb.functions.invoke("tu-tasa",{body:{}});if(error)throw error;return data},
   async setTasa(v){const {data,error}=await sb.rpc("tu_set_tasa",{p_valor:v});if(error)throw error;return data},
-  async vender(items,metodo,ref){const {data,error}=await sb.rpc("tu_vender",{p_items:items,p_metodo:metodo,p_referencia:ref||null});if(error)throw error;return data},
+  async vender(items,metodo,ref){const {data,error}=await sb.rpc("tu_vender_multi",{p_items:items,p_metodo:metodo,p_referencia:ref||null});if(error)throw error;return data},
   async ventas(desde,hasta){const {data,error}=await sb.from("tu_ventas").select("*").gte("created_at",desde.toISOString()).lt("created_at",hasta.toISOString()).order("created_at",{ascending:false}).limit(5000);if(error)throw error;return data},
   async anular(id){const {error}=await sb.rpc("tu_anular_venta",{p_id:id});if(error)throw error},
   async usuarios(body){const {data,error}=await sb.functions.invoke("tu-usuarios",{body});if(error){let m=error.message;try{const j=await error.context.json();if(j.error)m=j.error}catch{}throw new Error(m)}if(data&&data.error)throw new Error(data.error);return data}
@@ -326,6 +331,10 @@ const api = window.__TU_TEST_API || live;
 
 // ---------- estado ----------
 let me=null, items=[], tasa=null, cart={}, vsec="Todo", view="vender";
+const DEP={papa:"Papá",mama:"Mamá"}, DEPL={papa:"Papá · Electrónica",mama:"Mamá · Ropa"};
+let vdep="todo", cajaDep="papa", mesDep="papa", invDep="todo";
+const depOf = x => x && x.departamento==="mama" ? "mama" : "papa";
+const depChips = (cur, all) => (all?[["todo",all]]:[]).concat([["papa",DEPL.papa],["mama",DEPL.mama]]).map(([k,l])=>`<button class="chip" data-dep="${k}" aria-pressed="${k===cur}">${esc(l)}</button>`).join("");
 const isAdmin = () => me && me.rol==="admin";
 const T = () => tasa ? Number(tasa.valor) : 0;
 const hoy = () => ymd(new Date());
@@ -385,9 +394,12 @@ function renderAll(){ if(view==="vender") renderVender(); if(view==="inv") rende
 
 // ---------- VENDER ----------
 function renderVender(){
-  $("#vchips").innerHTML = ["Todo",...sections()].map(s=>`<button class="chip" data-s="${esc(s)}" aria-pressed="${s===vsec}">${esc(s)}</button>`).join("");
+  $("#vdeps").innerHTML = depChips(vdep,"Todo");
+  const depItems = items.filter(i=>vdep==="todo"||depOf(i)===vdep);
+  const vsecs = [...new Set(depItems.map(i=>i.seccion))].sort((a,b)=>a.localeCompare(b,"es")); if(vsec!=="Todo"&&!vsecs.includes(vsec)) vsec="Todo";
+  $("#vchips").innerHTML = ["Todo",...vsecs].map(s=>`<button class="chip" data-s="${esc(s)}" aria-pressed="${s===vsec}">${esc(s)}</button>`).join("");
   const q = $("#vq").value.trim().toLowerCase();
-  const list = items.filter(i=>i.cantidad>0 && (vsec==="Todo"||i.seccion===vsec) && (!q||(i.nombre+" "+(i.detalle||"")+" "+i.seccion).toLowerCase().includes(q)));
+  const list = depItems.filter(i=>i.cantidad>0 && (vsec==="Todo"||i.seccion===vsec) && (!q||(i.nombre+" "+(i.detalle||"")+" "+i.seccion).toLowerCase().includes(q)));
   $("#vlist").innerHTML = list.length ? list.map(i=>{const inC=cart[i.id]||0, src=imgSrc(i.foto);
     return `<article class="pcard">
       <button class="ph" data-zoom="${esc(i.id)}" aria-label="Ver foto de ${esc(i.nombre)}">${src?`<img src="${esc(src)}" alt="${esc(i.nombre)}" loading="lazy">`:"Sin foto"}</button>
@@ -396,7 +408,7 @@ function renderVender(){
       <div class="pi"><h4>${esc(i.nombre)}</h4>
         ${i.detalle?`<div class="desc">${esc(i.detalle)}</div>`:""}
         <div class="bsp">${T()?bs(i.precio*T()):"Falta tasa BCV"}</div>
-        <div class="meta">${esc(i.seccion)} · Quedan ${i.cantidad}</div>
+        <div class="meta">${DEP[depOf(i)]} · ${esc(i.seccion)} · Quedan ${i.cantidad}</div>
         <button class="addb" data-add="${esc(i.id)}" ${inC>=i.cantidad?"disabled":""}>${inC>=i.cantidad?"No quedan más":inC?"Agregar otro":"Vender"}</button>
       </div></article>`}).join("")
     : `<div class="empty">${items.length?"No hay artículos disponibles con ese filtro.":isAdmin()?"Aún no hay inventario. Regístralo en la pestaña Inventario.":"Aún no hay inventario cargado."}</div>`;
@@ -415,9 +427,11 @@ function closeSheets(){ $("#sheetBg").classList.remove("on"); document.querySele
 function renderVenta(){
   const el = $("#ventaSheet");
   if(done){
+    const d0=done[0], m=d0.moneda, totU=done.reduce((a,v)=>a+Number(v.total_usd),0), totB=done.reduce((a,v)=>a+Number(v.total_bs),0);
     el.innerHTML = `<div class="sh-h"><h2>Venta registrada</h2><button class="x" data-close aria-label="Cerrar">✕</button></div>
-    <div class="ok"><h3>¡Listo! Venta #${esc(done.id)}</h3><div class="meta">${esc(done.metodo)}${done.referencia?" · Ref. "+esc(done.referencia):""} · ya se descontó del inventario</div>
-    <div class="monto" style="margin-bottom:0"><span>Cobrado</span><b>${amt(done.moneda==="USD"?done.total_usd:done.total_bs,done.moneda)}</b><small>${usd(done.total_usd)} × tasa ${nf(done.tasa)}</small></div></div>
+    <div class="ok"><h3>¡Listo!</h3><div class="meta">${esc(d0.metodo)}${d0.referencia?" · Ref. "+esc(d0.referencia):""} · ya se descontó del inventario</div>
+    <div class="monto" style="margin-bottom:8px"><span>Cobrado</span><b>${amt(m==="USD"?totU:totB,m)}</b><small>${usd(totU)} × tasa ${nf(d0.tasa)}</small></div>
+    ${done.map(v=>`<div class="meta" style="color:var(--ink)">Caja ${DEP[depOf(v)]}: <b>${amt(m==="USD"?v.total_usd:v.total_bs,m)}</b> (venta #${esc(v.id)})</div>`).join("")}</div>
     <div style="margin-top:12px"><button class="btn big" data-close>Nueva venta</button></div>`;
     return;
   }
@@ -426,6 +440,7 @@ function renderVenta(){
     ${ids.map(id=>{const i=items.find(x=>x.id===id), s=imgSrc(i.foto);return `<div class="cl"><div class="t">${s?`<img src="${esc(s)}" alt="">`:""}</div><div><b>${esc(i.nombre)}</b><div class="meta">${usd(i.precio)} c/u</div>
       <div class="qty"><button data-dec="${esc(id)}" aria-label="Quitar uno">−</button><b>${cart[id]}</b><button data-inc="${esc(id)}" aria-label="Sumar uno" ${cart[id]>=i.cantidad?"disabled":""}>+</button></div></div>
       <b class="nowrap">${usd(i.precio*cart[id])}</b></div>`}).join("")}
+    ${(()=>{const sub={};ids.forEach(id=>{const i=items.find(x=>x.id===id);sub[depOf(i)]=(sub[depOf(i)]||0)+i.precio*cart[id]});const k=Object.keys(sub);return k.length>1?`<div class="meta" style="margin-top:10px">Se divide en dos cajas: ${k.map(d=>`Caja ${DEP[d]} ${usd(sub[d])}`).join(" · ")}</div>`:`<div class="meta" style="margin-top:10px">Va a la caja de ${DEP[k[0]]}</div>`})()}
     <div class="tot"><span>Total en $</span><b>${usd(tot)}</b><span>Tasa BCV</span><b>${t?nf(t):"falta"}</b><span class="grand">Total Bs</span><b class="grand">${t?bs(tot*t):"—"}</b></div>
     ${t?"":`<div class="msg">Falta la tasa BCV. Tócala arriba para cargarla antes de vender.</div>`}
     <h3 style="font-size:18px;margin-top:6px">¿Cómo pagó?</h3>
@@ -449,11 +464,14 @@ function dayRange(s){const [y,m,d]=s.split("-").map(Number);return [new Date(y,m
 async function loadCaja(){
   const f = $("#cajaFecha").value || hoy();
   $("#cajaTitle").textContent = f===hoy() ? "Caja de hoy" : "Caja del "+f.split("-").reverse().join("/");
+  $("#cajaDeps").innerHTML = depChips(cajaDep,"Las dos");
   try{ cajaVentas = await api.ventas(...dayRange(f)); }catch{ toast("No se pudo cargar la caja"); cajaVentas=[]; }
   renderCaja();
 }
 function renderCaja(){
-  const ok = cajaVentas.filter(v=>!v.anulada);
+  $("#cajaDeps").innerHTML = depChips(cajaDep,"Las dos");
+  const lista = cajaVentas.filter(v=>cajaDep==="todo"||depOf(v)===cajaDep);
+  const ok = lista.filter(v=>!v.anulada);
   const totUsd = ok.reduce((a,v)=>a+Number(v.total_usd),0);
   const enBs = ok.filter(v=>v.moneda==="Bs").reduce((a,v)=>a+Number(v.total_bs),0);
   const enUsd = ok.filter(v=>v.moneda==="USD").reduce((a,v)=>a+Number(v.total_usd),0);
@@ -461,10 +479,10 @@ function renderCaja(){
   $("#cajaMet").innerHTML = METODOS.map(([m,c])=>{const vs=ok.filter(v=>v.metodo===m);if(!vs.length)return"";
     return `<tr><td>${esc(m)}</td><td class="n">${vs.length}</td><td class="n">${amt(vs.reduce((a,v)=>a+Number(c==="USD"?v.total_usd:v.total_bs),0),c)}</td><td class="n">${usd(vs.reduce((a,v)=>a+Number(v.total_usd),0))}</td></tr>`}).join("") || `<tr><td colspan="4" class="meta">Sin ventas.</td></tr>`;
   $("#cajaMetT").innerHTML = ok.length?`<tr><td>Total</td><td class="n">${ok.length}</td><td class="n">${bs(enBs)} + ${usd(enUsd)}</td><td class="n">${usd(totUsd)}</td></tr>`:"";
-  $("#cajaList").innerHTML = cajaVentas.length ? cajaVentas.map(v=>{const d=new Date(v.created_at);
+  $("#cajaList").innerHTML = lista.length ? lista.map(v=>{const d=new Date(v.created_at);
     return `<tr class="${v.anulada?"anul":""}"><td>${pad(d.getHours())}:${pad(d.getMinutes())}</td>
     <td class="wrap-c">${v.items.map(i=>`${esc(i.cant)} × ${esc(i.nombre)}`).join("<br>")}${v.referencia?`<div class="meta">Ref. ${esc(v.referencia)}</div>`:""}</td>
-    <td>${esc(v.metodo)}</td><td class="n">${amt(v.moneda==="USD"?v.total_usd:v.total_bs,v.moneda)}</td><td class="n">${usd(v.total_usd)}</td>
+    <td>${esc(v.metodo)}${cajaDep==="todo"?`<div class="meta">Caja ${DEP[depOf(v)]}</div>`:""}</td><td class="n">${amt(v.moneda==="USD"?v.total_usd:v.total_bs,v.moneda)}</td><td class="n">${usd(v.total_usd)}</td>
     <td class="hide-s">${esc(v.vendedor_nombre||"")}</td>
     <td>${v.anulada?"Anulada":isAdmin()?`<div class="mini"><button data-anular="${esc(v.id)}">Anular</button></div>`:""}</td></tr>`}).join("")
     : `<tr><td colspan="7" class="meta">Todavía no hay ventas este día.</td></tr>`;
@@ -479,13 +497,14 @@ async function loadMes(){
 }
 function renderMes(y,m){
   const now=new Date(), days=new Date(y,m,0).getDate(), last=(y===now.getFullYear()&&m===now.getMonth()+1)?now.getDate():days;
-  const by = {}; for(const v of mesVentas){const k=ymd(new Date(v.created_at));(by[k]=by[k]||[]).push(v)}
+  $("#mesDeps").innerHTML = depChips(mesDep,"Las dos");
+  const by = {}; for(const v of mesVentas.filter(v=>mesDep==="todo"||depOf(v)===mesDep)){const k=ymd(new Date(v.created_at));(by[k]=by[k]||[]).push(v)}
   const sum = (vs,f) => vs.reduce((a,v)=>a+Number(f(v)),0);
   const cell = (vs,mm,c) => {const s=sum(vs.filter(v=>v.metodo===mm),v=>c==="USD"?v.total_usd:v.total_bs);return s?nf(s):""};
   let rows="";
   for(let d=last; d>=1; d--){const k=`${y}-${pad(m)}-${pad(d)}`, vs=by[k]||[];
     rows += `<tr data-dia="${k}" style="cursor:pointer"><td>${pad(d)}/${pad(m)}</td><td class="n">${vs.length||""}</td>${METODOS.map(([mm,c])=>`<td class="n">${cell(vs,mm,c)}</td>`).join("")}<td class="n"><b>${vs.length?nf(sum(vs,v=>v.total_usd)):""}</b></td><td class="n">${vs.length?nf(sum(vs,v=>v.total_bs)):""}</td></tr>`;}
-  const all = mesVentas;
+  const all = mesVentas.filter(v=>mesDep==="todo"||depOf(v)===mesDep);
   $("#mesTable").innerHTML = `<thead><tr><th>Día</th><th class="n">Ventas</th>${METODOS.map(([mm,c])=>`<th class="n">${esc(mm)} (${c==="USD"?"$":"Bs"})</th>`).join("")}<th class="n">Total $</th><th class="n">Total Bs</th></tr></thead>
     <tbody>${rows}</tbody>
     <tfoot><tr><td>Total</td><td class="n">${all.length}</td>${METODOS.map(([mm,c])=>`<td class="n">${cell(all,mm,c)}</td>`).join("")}<td class="n">${nf(sum(all,v=>v.total_usd))}</td><td class="n">${nf(sum(all,v=>v.total_bs))}</td></tr></tfoot>`;
@@ -497,23 +516,26 @@ function renderMes(y,m){
 let editing=null, newPhoto=null, confirmDel=null;
 function renderInv(){
   const disp=items.filter(i=>i.cantidad>0), piezas=items.reduce((a,i)=>a+i.cantidad,0), valor=items.reduce((a,i)=>a+i.precio*i.cantidad,0);
-  $("#invStats").innerHTML = [["big","Valor en mercancía",usd(valor)],["","Valor en Bs (BCV)",T()?bs(valor*T()):"—"],["","Piezas",piezas],["","Agotados",items.length-disp.length]].map(([c,l,v])=>`<div class="stat ${c}"><span>${l}</span><b>${esc(v)}</b></div>`).join("");
+  const vd = d => items.filter(i=>depOf(i)===d).reduce((a,i)=>a+i.precio*i.cantidad,0);
+  $("#invDeps").innerHTML = depChips(invDep,"Todo");
+  $("#invStats").innerHTML = [["big","Valor en mercancía",usd(valor)],["","Mercancía Papá",usd(vd("papa"))],["","Mercancía Mamá",usd(vd("mama"))],["","Valor en Bs (BCV)",T()?bs(valor*T()):"—"],["","Piezas",piezas],["","Agotados",items.length-disp.length]].map(([c,l,v])=>`<div class="stat ${c}"><span>${l}</span><b>${esc(v)}</b></div>`).join("");
   $("#secList").innerHTML = [...new Set([...sections(),"Ropa","Zapatos","Hogar","Cocina","Electrónica","Niños","Herramientas","Otros"])].map(s=>`<option value="${esc(s)}">`).join("");
   const q=$("#invQ").value.trim().toLowerCase();
-  const list=items.filter(i=>!q||(i.nombre+" "+i.seccion+" "+(i.detalle||"")).toLowerCase().includes(q));
-  $("#invBody").innerHTML = list.length ? list.map(i=>{const s=imgSrc(i.foto);return `<tr><td>${s?`<img class="ti" src="${esc(s)}" alt="" loading="lazy">`:""}</td><td class="wrap-c"><b>${esc(i.nombre)}</b><div class="meta">${condOf(i)}${condOf(i)==="Usado"&&i.estado?" · "+esc(i.estado):""}</div></td><td>${esc(i.seccion)}</td>
+  const list=items.filter(i=>(invDep==="todo"||depOf(i)===invDep)&&(!q||(i.nombre+" "+i.seccion+" "+(i.detalle||"")).toLowerCase().includes(q)));
+  $("#invBody").innerHTML = list.length ? list.map(i=>{const s=imgSrc(i.foto);return `<tr><td>${s?`<img class="ti" src="${esc(s)}" alt="" loading="lazy">`:""}</td><td class="wrap-c"><b>${esc(i.nombre)}</b><div class="meta">${condOf(i)}${condOf(i)==="Usado"&&i.estado?" · "+esc(i.estado):""}</div></td><td>${DEP[depOf(i)]}</td><td>${esc(i.seccion)}</td>
     <td class="n">${nf(i.precio)}</td><td class="n">${T()?nf(i.precio*T()):"—"}</td>
     <td class="n"><div class="mini"><button data-m="${esc(i.id)}" aria-label="Restar uno">−</button><b style="min-width:24px;text-align:center">${i.cantidad}</b><button data-p="${esc(i.id)}" aria-label="Sumar uno">+</button></div></td>
     <td class="n">${nf(i.precio*i.cantidad)}</td>
     <td><div class="mini"><button data-e="${esc(i.id)}">Editar</button>${confirmDel===i.id?`<button data-d="${esc(i.id)}" style="background:var(--red);color:#fff;border-color:var(--red)">¿Borrar?</button>`:`<button data-ask="${esc(i.id)}" aria-label="Borrar">✕</button>`}</div></td></tr>`}).join("")
-    : `<tr><td colspan="8" class="meta">Sin artículos.</td></tr>`;
-  $("#invFoot").innerHTML = list.length?`<tr><td></td><td>Total</td><td></td><td></td><td></td><td class="n">${list.reduce((a,i)=>a+i.cantidad,0)}</td><td class="n">${nf(list.reduce((a,i)=>a+i.precio*i.cantidad,0))}</td><td></td></tr>`:"";
+    : `<tr><td colspan="9" class="meta">Sin artículos.</td></tr>`;
+  $("#invFoot").innerHTML = list.length?`<tr><td></td><td>Total</td><td></td><td></td><td></td><td></td><td class="n">${list.reduce((a,i)=>a+i.cantidad,0)}</td><td class="n">${nf(list.reduce((a,i)=>a+i.precio*i.cantidad,0))}</td><td></td></tr>`:"";
   updBs();
 }
 function updBs(){const p=Number($("#pPrecio").value);$("#pBs").textContent=p&&T()?"= "+bs(p*T())+" a tasa BCV vigente":""}
 function setPrev(src){$("#pPrev").hidden=!src;if(src)$("#pPrev").src=src;$("#fotoTxt").hidden=!!src}
-function resetForm(){editing=null;newPhoto=null;$("#pForm").reset();$("#pCant").value=1;$("#pEstado").value="Muy bueno";$("#estadoRow").hidden=false;setPrev("");$("#formTitle").textContent="Registrar artículo";$("#pCancel").hidden=true;$("#pMsg").textContent="";updBs()}
-function editItem(id){const i=items.find(x=>x.id===id);if(!i)return;editing=i;newPhoto=null;$("#pNombre").value=i.nombre;$("#pSeccion").value=i.seccion;$("#pPrecio").value=i.precio;$("#pCant").value=i.cantidad;$("#pCond").value=condOf(i);$("#estadoRow").hidden=condOf(i)==="Nuevo";$("#pEstado").value=i.estado||"Muy bueno";$("#pDetalle").value=i.detalle||"";setPrev(imgSrc(i.foto));$("#formTitle").textContent="Editar artículo";$("#pCancel").hidden=false;$("#pMsg").textContent="";updBs();$("#formTitle").scrollIntoView({behavior:"smooth",block:"start"})}
+function depForm(){const m=$("#pDep").value==="mama";$("#condRow").hidden=m;if(m&&!$("#pSeccion").value)$("#pSeccion").value="Ropa"}
+function resetForm(){editing=null;newPhoto=null;$("#pForm").reset();$("#pDep").value=invDep==="todo"?"papa":invDep;$("#pCant").value=1;$("#pEstado").value="Muy bueno";$("#estadoRow").hidden=false;setPrev("");$("#formTitle").textContent="Registrar artículo";$("#pCancel").hidden=true;$("#pMsg").textContent="";depForm();updBs()}
+function editItem(id){const i=items.find(x=>x.id===id);if(!i)return;editing=i;newPhoto=null;$("#pDep").value=depOf(i);$("#pNombre").value=i.nombre;$("#pSeccion").value=i.seccion;$("#pPrecio").value=i.precio;$("#pCant").value=i.cantidad;$("#pCond").value=condOf(i);$("#estadoRow").hidden=condOf(i)==="Nuevo";$("#pEstado").value=i.estado||"Muy bueno";$("#pDetalle").value=i.detalle||"";setPrev(imgSrc(i.foto));depForm();$("#formTitle").textContent="Editar artículo";$("#pCancel").hidden=false;$("#pMsg").textContent="";updBs();$("#formTitle").scrollIntoView({behavior:"smooth",block:"start"})}
 const shrink = file => new Promise((ok,ko)=>{const img=new Image();img.onload=()=>{const r=Math.min(1,1000/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*r);c.height=Math.round(img.height*r);c.getContext("2d").drawImage(img,0,0,c.width,c.height);c.toBlob(b=>b?ok(b):ko(new Error("foto")),"image/jpeg",.82);URL.revokeObjectURL(img.src)};img.onerror=ko;img.src=URL.createObjectURL(file)});
 
 // ---------- CATÁLOGO PÚBLICO ----------
@@ -650,11 +672,16 @@ $("#mes").addEventListener("change",loadMes);
 $("#mesTable").addEventListener("click",e=>{const r=e.target.closest("[data-dia]");if(!r)return;$("#cajaFecha").value=r.dataset.dia;show("caja")});
 $("#invQ").addEventListener("input",renderInv);
 $("#pPrecio").addEventListener("input",updBs);
+$("#pDep").addEventListener("change",depForm);
+$("#vdeps").addEventListener("click",e=>{const c=e.target.closest("[data-dep]");if(c){vdep=c.dataset.dep;renderVender()}});
+$("#cajaDeps").addEventListener("click",e=>{const c=e.target.closest("[data-dep]");if(c){cajaDep=c.dataset.dep;renderCaja()}});
+$("#mesDeps").addEventListener("click",e=>{const c=e.target.closest("[data-dep]");if(c){mesDep=c.dataset.dep;const [y,m]=$("#mes").value.split("-").map(Number);renderMes(y,m)}});
+$("#invDeps").addEventListener("click",e=>{const c=e.target.closest("[data-dep]");if(c){invDep=c.dataset.dep;renderInv();if(!editing)$("#pDep").value=invDep==="todo"?$("#pDep").value:invDep,depForm()}});
 $("#pCond").addEventListener("change",()=>{$("#estadoRow").hidden=$("#pCond").value==="Nuevo"});
 $("#pFoto").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{newPhoto=await shrink(f);setPrev(URL.createObjectURL(newPhoto))}catch{$("#pMsg").textContent="No se pudo leer la foto"}});
 $("#pCancel").addEventListener("click",resetForm);
 $("#pForm").addEventListener("submit",async e=>{e.preventDefault();
-  const p={nombre:$("#pNombre").value.trim(),seccion:$("#pSeccion").value.trim().replace(/^./,c=>c.toUpperCase()),precio:Number($("#pPrecio").value),cantidad:parseInt($("#pCant").value),condicion:$("#pCond").value,estado:$("#pCond").value==="Nuevo"?"":$("#pEstado").value,detalle:$("#pDetalle").value.trim()};
+  const p={nombre:$("#pNombre").value.trim(),seccion:$("#pSeccion").value.trim().replace(/^./,c=>c.toUpperCase()),precio:Number($("#pPrecio").value),cantidad:parseInt($("#pCant").value),departamento:$("#pDep").value,condicion:$("#pDep").value==="mama"?"Nuevo":$("#pCond").value,estado:($("#pDep").value==="mama"||$("#pCond").value==="Nuevo")?"":$("#pEstado").value,detalle:$("#pDetalle").value.trim()};
   const falta=[]; if(!newPhoto&&!(editing&&imgSrc(editing.foto)))falta.push("la foto"); if(!p.nombre)falta.push("el nombre"); if(!p.detalle)falta.push("la descripción"); if(!(p.precio>0))falta.push("el precio"); if(!(p.cantidad>=0))falta.push("la cantidad"); if(!p.seccion)falta.push("la sección");
   if(falta.length){$("#pMsg").textContent="Falta "+falta.join(", ")+".";return}
   const b=$("#pSave");b.disabled=true;b.textContent="Guardando…";$("#pMsg").textContent="";
