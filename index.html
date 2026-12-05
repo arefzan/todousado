@@ -138,7 +138,7 @@ table.xl{border-collapse:collapse;width:100%;font-size:14px}
     <h1 style="font-size:34px">Todo Usado</h1>
     <p class="meta" style="margin:4px 0 8px">Inventario y ventas</p>
     <form id="loginForm">
-      <label for="lEmail">Correo</label><input class="f" id="lEmail" type="email" autocomplete="username" required>
+      <label for="lEmail">Usuario</label><input class="f" id="lEmail" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
       <label for="lPass">Contraseña</label><input class="f" id="lPass" type="password" autocomplete="current-password" required>
       <div style="margin-top:14px"><button class="btn big" type="submit">Entrar</button></div>
       <div class="msg" id="loginMsg"></div>
@@ -208,6 +208,26 @@ table.xl{border-collapse:collapse;width:100%;font-size:14px}
       </div>
     </div>
   </section>
+  <section class="view" id="v-usu">
+    <div class="cols">
+      <div class="box">
+        <h3>Crear usuario</h3>
+        <form id="uForm" novalidate>
+          <label for="uNombre">Nombre <i>*</i></label><input class="f" id="uNombre" maxlength="40" placeholder="Ej. María">
+          <label for="uUsuario">Usuario para entrar <i>*</i></label><input class="f" id="uUsuario" maxlength="30" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Ej. maria">
+          <div class="meta">Solo letras y números, sin espacios.</div>
+          <label for="uClave">Contraseña <i>*</i></label><input class="f" id="uClave" type="text" maxlength="60" autocomplete="new-password" placeholder="Mínimo 6 caracteres">
+          <label for="uRol">Rol</label><select class="f" id="uRol"><option value="vendedor">Vendedor: vende y ve la caja del día</option><option value="admin">Admin: todo</option></select>
+          <div style="margin-top:14px"><button class="btn" type="submit" id="uSave">Crear usuario</button></div>
+          <div class="msg" id="uMsg"></div>
+        </form>
+      </div>
+      <div>
+        <div class="scroll"><table class="xl"><thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th class="hide-s">Última entrada</th><th></th></tr></thead><tbody id="uBody"><tr><td colspan="5" class="meta">Cargando…</td></tr></tbody></table></div>
+        <div class="box" id="uEdit" hidden style="margin-top:12px"></div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <div class="cobrar" id="cobrarBar"><button class="btn big green" id="cobrarBtn"><span id="cobrarN">Cobrar</span><span id="cobrarT"></span></button></div>
@@ -272,7 +292,8 @@ const live = {
   async setTasa(v){const {data,error}=await sb.rpc("tu_set_tasa",{p_valor:v});if(error)throw error;return data},
   async vender(items,metodo,ref){const {data,error}=await sb.rpc("tu_vender",{p_items:items,p_metodo:metodo,p_referencia:ref||null});if(error)throw error;return data},
   async ventas(desde,hasta){const {data,error}=await sb.from("tu_ventas").select("*").gte("created_at",desde.toISOString()).lt("created_at",hasta.toISOString()).order("created_at",{ascending:false}).limit(5000);if(error)throw error;return data},
-  async anular(id){const {error}=await sb.rpc("tu_anular_venta",{p_id:id});if(error)throw error}
+  async anular(id){const {error}=await sb.rpc("tu_anular_venta",{p_id:id});if(error)throw error},
+  async usuarios(body){const {data,error}=await sb.functions.invoke("tu-usuarios",{body});if(error){let m=error.message;try{const j=await error.context.json();if(j.error)m=j.error}catch{}throw new Error(m)}if(data&&data.error)throw new Error(data.error);return data}
 };
 const api = window.__TU_TEST_API || live;
 
@@ -295,7 +316,7 @@ async function start(){
   $("#loginView").hidden=true; $("#app").hidden=false;
   $("#who").innerHTML = `${esc(me.nombre||me.email)} · ${isAdmin()?"Admin":"Vendedor"} · <a href="#" id="logout" style="color:inherit">Salir</a>`;
   $("#logout").onclick = async e=>{e.preventDefault();await api.logout();location.reload()};
-  const tabs = [["vender","Vender"],["caja","Caja"]].concat(isAdmin()?[["ventas","Ventas"],["inv","Inventario"]]:[]);
+  const tabs = [["vender","Vender"],["caja","Caja"]].concat(isAdmin()?[["ventas","Ventas"],["inv","Inventario"],["usu","Usuarios"]]:[]);
   $("#tabs").innerHTML = tabs.map(([k,l])=>`<button class="tab" role="tab" data-v="${k}" aria-selected="${k===view}">${l}</button>`).join("");
   $("#cajaFecha").value = hoy(); $("#cajaFecha").max = hoy(); if(!isAdmin()) $("#cajaFecha").hidden = true;
   const d=new Date(); $("#mes").value = `${d.getFullYear()}-${pad(d.getMonth()+1)}`;
@@ -328,7 +349,7 @@ async function loadProductos(){
 function show(v){
   view=v; document.querySelectorAll(".view").forEach(s=>s.classList.toggle("on",s.id==="v-"+v));
   document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-selected",t.dataset.v===v));
-  if(v==="caja") loadCaja(); if(v==="ventas") loadMes(); renderAll(); window.scrollTo(0,0);
+  if(v==="caja") loadCaja(); if(v==="ventas") loadMes(); if(v==="usu") loadUsu(); renderAll(); window.scrollTo(0,0);
 }
 function renderAll(){ if(view==="vender") renderVender(); if(view==="inv") renderInv(); renderCobrar(); }
 
@@ -465,8 +486,43 @@ function resetForm(){editing=null;newPhoto=null;$("#pForm").reset();$("#pCant").
 function editItem(id){const i=items.find(x=>x.id===id);if(!i)return;editing=i;newPhoto=null;$("#pNombre").value=i.nombre;$("#pSeccion").value=i.seccion;$("#pPrecio").value=i.precio;$("#pCant").value=i.cantidad;$("#pCond").value=condOf(i);$("#estadoRow").hidden=condOf(i)==="Nuevo";$("#pEstado").value=i.estado||"Muy bueno";$("#pDetalle").value=i.detalle||"";setPrev(imgSrc(i.foto));$("#formTitle").textContent="Editar artículo";$("#pCancel").hidden=false;$("#pMsg").textContent="";updBs();$("#formTitle").scrollIntoView({behavior:"smooth",block:"start"})}
 const shrink = file => new Promise((ok,ko)=>{const img=new Image();img.onload=()=>{const r=Math.min(1,1000/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*r);c.height=Math.round(img.height*r);c.getContext("2d").drawImage(img,0,0,c.width,c.height);c.toBlob(b=>b?ok(b):ko(new Error("foto")),"image/jpeg",.82);URL.revokeObjectURL(img.src)};img.onerror=ko;img.src=URL.createObjectURL(file)});
 
+// ---------- USUARIOS ----------
+let usuarios=[], uSel=null;
+async function loadUsu(){try{usuarios=(await api.usuarios({accion:"listar"})).usuarios||[]}catch(e){toast(errMsg(e));usuarios=[]}renderUsu()}
+function renderUsu(){
+  $("#uBody").innerHTML = usuarios.length ? usuarios.map(u=>`<tr><td><b>${esc(u.nombre)}</b>${u.yo?' <span class="meta">(tú)</span>':""}</td><td>${esc(u.usuario)}</td><td>${u.rol==="admin"?"Admin":"Vendedor"}</td><td class="hide-s">${u.ultimo?new Date(u.ultimo).toLocaleDateString("es-VE"):"Nunca"}</td><td><div class="mini"><button data-uedit="${esc(u.user_id)}">Editar</button></div></td></tr>`).join("") : `<tr><td colspan="5" class="meta">Sin usuarios.</td></tr>`;
+  const u=usuarios.find(x=>x.user_id===uSel), el=$("#uEdit");
+  if(!u){el.hidden=true;return}
+  el.hidden=false;
+  el.innerHTML=`<div class="sh-h"><h3 style="margin:0">${esc(u.nombre)}</h3><button class="x" data-uclose aria-label="Cerrar">✕</button></div>
+   <label for="eNombre">Nombre</label><input class="f" id="eNombre" maxlength="40" value="${esc(u.nombre)}">
+   <label for="eRol">Rol</label><select class="f" id="eRol" ${u.yo?"disabled":""}><option value="vendedor" ${u.rol==="vendedor"?"selected":""}>Vendedor</option><option value="admin" ${u.rol==="admin"?"selected":""}>Admin</option></select>
+   <div style="margin-top:10px"><button class="btn" data-uact="editar">Guardar cambios</button></div>
+   <label for="eClave">Nueva contraseña</label><input class="f" id="eClave" type="text" maxlength="60" autocomplete="new-password" placeholder="Mínimo 6 caracteres">
+   <div style="margin-top:10px"><button class="btn ghost" data-uact="clave">Cambiar contraseña</button></div>
+   ${u.yo?"":`<div style="margin-top:18px;border-top:1px solid var(--line);padding-top:12px"><button class="btn ghost" style="color:var(--red);border-color:var(--red)" data-uact="quitar">Quitar acceso</button><div class="meta">Las ventas que hizo se quedan guardadas.</div></div>`}
+   <div class="msg" id="eMsg"></div>`;
+}
+$("#uForm").addEventListener("submit",async e=>{e.preventDefault();const b=$("#uSave");$("#uMsg").textContent="";
+  const d={accion:"crear",nombre:$("#uNombre").value.trim(),usuario:$("#uUsuario").value.trim().toLowerCase(),clave:$("#uClave").value,rol:$("#uRol").value};
+  if(!d.nombre||!d.usuario||d.clave.length<6){$("#uMsg").textContent="Completa nombre, usuario y una contraseña de al menos 6 caracteres.";return}
+  b.disabled=true;b.textContent="Creando…";
+  try{await api.usuarios(d);toast(`Usuario "${d.usuario}" creado`);$("#uForm").reset();await loadUsu()}catch(err){$("#uMsg").textContent=errMsg(err)}
+  b.disabled=false;b.textContent="Crear usuario"});
+$("#uBody").addEventListener("click",e=>{const b=e.target.closest("[data-uedit]");if(b){uSel=b.dataset.uedit;renderUsu();$("#uEdit").scrollIntoView({behavior:"smooth",block:"start"})}});
+$("#uEdit").addEventListener("click",async e=>{
+  if(e.target.closest("[data-uclose]")){uSel=null;return renderUsu()}
+  const b=e.target.closest("[data-uact]");if(!b)return;const a=b.dataset.uact;$("#eMsg").textContent="";
+  try{
+    if(a==="editar"){await api.usuarios({accion:"editar",user_id:uSel,nombre:$("#eNombre").value.trim(),rol:$("#eRol").disabled?undefined:$("#eRol").value});toast("Cambios guardados")}
+    if(a==="clave"){const c=$("#eClave").value;if(c.length<6){$("#eMsg").textContent="La contraseña debe tener al menos 6 caracteres";return}await api.usuarios({accion:"clave",user_id:uSel,clave:c});toast("Contraseña cambiada")}
+    if(a==="quitar"){if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="¿Seguro? Toca otra vez";return}await api.usuarios({accion:"quitar",user_id:uSel});uSel=null;toast("Acceso quitado")}
+    await loadUsu();
+  }catch(err){$("#eMsg").textContent=errMsg(err)}
+});
+
 // ---------- eventos ----------
-$("#loginForm").addEventListener("submit",async e=>{e.preventDefault();$("#loginMsg").textContent="";try{await api.login($("#lEmail").value.trim(),$("#lPass").value);await start()}catch(err){$("#loginMsg").textContent=errMsg(err)}});
+$("#loginForm").addEventListener("submit",async e=>{e.preventDefault();$("#loginMsg").textContent="";try{{let u=$("#lEmail").value.trim().toLowerCase();if(!u.includes("@"))u+="@todousado.tienda";await api.login(u,$("#lPass").value)};await start()}catch(err){$("#loginMsg").textContent=errMsg(err)}});
 $("#tabs").addEventListener("click",e=>{const t=e.target.closest("[data-v]");if(t)show(t.dataset.v)});
 $("#vq").addEventListener("input",renderVender);
 $("#vchips").addEventListener("click",e=>{const c=e.target.closest("[data-s]");if(c){vsec=c.dataset.s;renderVender()}});
