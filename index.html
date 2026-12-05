@@ -15,6 +15,7 @@
 :root{color-scheme:light dark;--sun:#ffcf3f;--bg:light-dark(#fffdf6,#141311);--card:light-dark(#fff,#1f1d1a);--ink:light-dark(#1b1a17,#f4f1ea);--soft:light-dark(#6b665c,#a9a397);--line:light-dark(#e8e2d3,#34312b);--blue:light-dark(#2346d8,#7d95ff);--red:light-dark(#c4281c,#ff7a6e);--green:light-dark(#17803d,#5fd38d);--zebra:light-dark(#faf7ee,#1a1916)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:"Archivo Black",Archivo,sans-serif;font-weight:400;line-height:1.1;margin:0}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -127,6 +128,15 @@ table.xl{border-collapse:collapse;width:100%;font-size:14px}
 .toast.on{opacity:1}
 .ok{background:light-dark(#e9f7ee,#14301f);border:2px solid var(--green);border-radius:14px;padding:16px;text-align:center}
 .ok h3{color:var(--green);margin-bottom:6px}
+.share{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:12px}
+.share b{margin-right:auto;font-size:15px}
+.share .btn{min-height:40px;padding:0 12px;font-size:14px}
+.cat-top{background:var(--sun);color:#1b1a17;padding:22px 0 0}
+.cat-top h1{font-size:clamp(34px,7vw,52px)}
+.cat-top p{margin:4px 0 0;font-weight:700}
+.notice{margin-top:16px;background:#1b1a17;color:#fff;padding:12px 16px;border-radius:12px 12px 0 0;font-weight:500}
+.notice strong{color:#ffcf3f}
+.wa{display:flex;align-items:center;justify-content:center;margin-top:8px;min-height:44px;border-radius:10px;background:#1f9d55;color:#fff;font-weight:700;text-decoration:none;font-size:15px}
 @media(max-width:820px){.cols{grid-template-columns:1fr}}
 @media(max-width:600px){.stats{grid-template-columns:1fr 1fr}.hide-s{display:none}.pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tag{font-size:15px;top:8px;right:8px}.pi{padding:8px 10px 10px}}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
@@ -146,6 +156,20 @@ table.xl{border-collapse:collapse;width:100%;font-size:14px}
   </div>
 </div>
 
+<div id="catView" hidden>
+  <header class="cat-top"><div class="wrap">
+    <h1>Todo Usado</h1><p>Todo usado en buenas condiciones · también artículos nuevos</p>
+    <div class="notice"><strong>Sin cambios ni devoluciones bajo ningún concepto.</strong> Todo se vende tal como está.</div>
+  </div></header>
+  <main class="wrap">
+    <p class="meta" id="catTasa"></p>
+    <input class="search" id="cq" placeholder="Buscar…" aria-label="Buscar">
+    <div class="chips" id="cchips"></div>
+    <div class="pgrid" id="clist"><div class="empty">Cargando catálogo…</div></div>
+    <p class="meta" style="margin-top:24px">Pedidos por WhatsApp: 0412-3816717 · Sin cambios ni devoluciones bajo ningún concepto.</p>
+  </main>
+</div>
+
 <div id="app" hidden>
 <header class="top"><div class="wrap">
   <div class="bar">
@@ -157,6 +181,7 @@ table.xl{border-collapse:collapse;width:100%;font-size:14px}
 
 <main class="wrap">
   <section class="view" id="v-vender">
+    <div class="share" id="shareRow" hidden><b>Catálogo para clientes</b><a class="btn ghost" href="#catalogo" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Ver</a><button class="btn ghost" id="catCopy">Copiar link</button><a class="btn ghost" id="catWa" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Enviar por WhatsApp</a><button class="btn" id="catPdf">Descargar PDF</button></div>
     <input class="search" id="vq" placeholder="Buscar artículo…" aria-label="Buscar artículo">
     <div class="chips" id="vchips"></div>
     <div class="pgrid" id="vlist"></div>
@@ -217,7 +242,7 @@ table.xl{border-collapse:collapse;width:100%;font-size:14px}
           <label for="uUsuario">Usuario para entrar <i>*</i></label><input class="f" id="uUsuario" maxlength="30" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Ej. maria">
           <div class="meta">Solo letras y números, sin espacios.</div>
           <label for="uClave">Contraseña <i>*</i></label><input class="f" id="uClave" type="text" maxlength="60" autocomplete="new-password" placeholder="Mínimo 6 caracteres">
-          <label for="uRol">Rol</label><select class="f" id="uRol"><option value="vendedor">Vendedor: vende y ve la caja del día</option><option value="admin">Admin: todo</option></select>
+          <label for="uRol">Rol</label><select class="f" id="uRol"><option value="vendedor">Vendedor: solo registra ventas</option><option value="admin">Admin: todo</option></select>
           <div style="margin-top:14px"><button class="btn" type="submit" id="uSave">Crear usuario</button></div>
           <div class="msg" id="uMsg"></div>
         </form>
@@ -251,7 +276,8 @@ table.xl{border-collapse:collapse;width:100%;font-size:14px}
 {
 const CONFIG = {
   SUPABASE_URL: "https://pabpdemonvuskzfmbfgw.supabase.co",
-  SUPABASE_KEY: "sb_publishable_ZgQkpPOmWgByjBv1dbI0Ng_U73m19h6"
+  SUPABASE_KEY: "sb_publishable_ZgQkpPOmWgByjBv1dbI0Ng_U73m19h6",
+  WHATSAPP: "584123816717", WA_TXT: "0412-3816717"
 };
 const METODOS = [["Pago móvil","Bs"],["Efectivo Bs","Bs"],["Punto de venta","Bs"],["Transferencia","Bs"],["Efectivo $","USD"],["Zelle","USD"],["Binance","USD"]];
 const MON = Object.fromEntries(METODOS);
@@ -288,6 +314,7 @@ const live = {
   async borrar(id){const {error}=await sb.from("tu_productos").delete().eq("id",id);if(error)throw error},
   async foto(blob){const path=Date.now()+"-"+Math.random().toString(36).slice(2)+".jpg";const {error}=await sb.storage.from("tu-fotos").upload(path,blob,{contentType:"image/jpeg"});if(error)throw error;return sb.storage.from("tu-fotos").getPublicUrl(path).data.publicUrl},
   async tasa(){const {data}=await sb.from("tu_config").select("valor").eq("clave","tasa_bcv").maybeSingle();return data?data.valor:null},
+  async catalogo(){const {data,error}=await sb.rpc("tu_catalogo");if(error)throw error;return data},
   async autoTasa(){const {data,error}=await sb.functions.invoke("tu-tasa",{body:{}});if(error)throw error;return data},
   async setTasa(v){const {data,error}=await sb.rpc("tu_set_tasa",{p_valor:v});if(error)throw error;return data},
   async vender(items,metodo,ref){const {data,error}=await sb.rpc("tu_vender",{p_items:items,p_metodo:metodo,p_referencia:ref||null});if(error)throw error;return data},
@@ -307,6 +334,7 @@ const sections = () => [...new Set(items.map(i=>i.seccion))].sort((a,b)=>a.local
 // ---------- arranque ----------
 async function start(){
   try{ await api.init(); }catch{ document.body.innerHTML='<p style="padding:20px">No se pudo conectar. Revisa tu internet y recarga la página.</p>'; return; }
+  if(location.hash==="#catalogo") return startCatalogo();
   me = await api.session().catch(()=>null);
   if(!me || !me.rol){
     $("#loginView").hidden=false; $("#app").hidden=true;
@@ -316,7 +344,8 @@ async function start(){
   $("#loginView").hidden=true; $("#app").hidden=false;
   $("#who").innerHTML = `${esc(me.nombre||me.email)} · ${isAdmin()?"Admin":"Vendedor"} · <a href="#" id="logout" style="color:inherit">Salir</a>`;
   $("#logout").onclick = async e=>{e.preventDefault();await api.logout();location.reload()};
-  const tabs = [["vender","Vender"],["caja","Caja"]].concat(isAdmin()?[["ventas","Ventas"],["inv","Inventario"],["usu","Usuarios"]]:[]);
+  const tabs = isAdmin() ? [["vender","Vender"],["caja","Caja"],["ventas","Ventas"],["inv","Inventario"],["usu","Usuarios"]] : [["vender","Vender"]];
+  $("#shareRow").hidden = !isAdmin();
   $("#tabs").innerHTML = tabs.map(([k,l])=>`<button class="tab" role="tab" data-v="${k}" aria-selected="${k===view}">${l}</button>`).join("");
   $("#cajaFecha").value = hoy(); $("#cajaFecha").max = hoy(); if(!isAdmin()) $("#cajaFecha").hidden = true;
   const d=new Date(); $("#mes").value = `${d.getFullYear()}-${pad(d.getMonth()+1)}`;
@@ -486,6 +515,74 @@ function setPrev(src){$("#pPrev").hidden=!src;if(src)$("#pPrev").src=src;$("#fot
 function resetForm(){editing=null;newPhoto=null;$("#pForm").reset();$("#pCant").value=1;$("#pEstado").value="Muy bueno";$("#estadoRow").hidden=false;setPrev("");$("#formTitle").textContent="Registrar artículo";$("#pCancel").hidden=true;$("#pMsg").textContent="";updBs()}
 function editItem(id){const i=items.find(x=>x.id===id);if(!i)return;editing=i;newPhoto=null;$("#pNombre").value=i.nombre;$("#pSeccion").value=i.seccion;$("#pPrecio").value=i.precio;$("#pCant").value=i.cantidad;$("#pCond").value=condOf(i);$("#estadoRow").hidden=condOf(i)==="Nuevo";$("#pEstado").value=i.estado||"Muy bueno";$("#pDetalle").value=i.detalle||"";setPrev(imgSrc(i.foto));$("#formTitle").textContent="Editar artículo";$("#pCancel").hidden=false;$("#pMsg").textContent="";updBs();$("#formTitle").scrollIntoView({behavior:"smooth",block:"start"})}
 const shrink = file => new Promise((ok,ko)=>{const img=new Image();img.onload=()=>{const r=Math.min(1,1000/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*r);c.height=Math.round(img.height*r);c.getContext("2d").drawImage(img,0,0,c.width,c.height);c.toBlob(b=>b?ok(b):ko(new Error("foto")),"image/jpeg",.82);URL.revokeObjectURL(img.src)};img.onerror=ko;img.src=URL.createObjectURL(file)});
+
+// ---------- CATÁLOGO PÚBLICO ----------
+const catLink = () => location.origin + location.pathname + "#catalogo";
+let cat={items:[],tasa:null}, csec="Todo";
+async function startCatalogo(){
+  $("#loginView").hidden=true; $("#app").hidden=true; $("#catView").hidden=false; document.title="Todo Usado · Catálogo";
+  try{ cat = await api.catalogo(); }catch{ $("#clist").innerHTML='<div class="empty">No se pudo cargar el catálogo. Recarga la página.</div>'; return; }
+  cat.items = (cat.items||[]).map(i=>({...i,precio:Number(i.precio)||0}));
+  const t=cat.tasa; $("#catTasa").textContent = t ? `Precios en bolívares a tasa BCV ${nf(t.valor)} del ${(t.fecha_valor||t.fecha).split("-").reverse().join("/")}.` : "";
+  renderCat();
+}
+function renderCat(){
+  const t = cat.tasa ? Number(cat.tasa.valor) : 0, secs=[...new Set(cat.items.map(i=>i.seccion))].sort((a,b)=>a.localeCompare(b,"es"));
+  $("#cchips").innerHTML = ["Todo","Nuevos","Usados",...secs].map(s=>`<button class="chip" data-cs="${esc(s)}" aria-pressed="${s===csec}">${esc(s)}</button>`).join("");
+  const q=$("#cq").value.trim().toLowerCase();
+  const list=cat.items.filter(i=>(csec==="Todo"||(csec==="Nuevos"&&condOf(i)==="Nuevo")||(csec==="Usados"&&condOf(i)==="Usado")||i.seccion===csec)&&(!q||(i.nombre+" "+(i.detalle||"")).toLowerCase().includes(q)));
+  $("#clist").innerHTML = list.length ? list.map(i=>{const src=imgSrc(i.foto), msg=`Hola Todo Usado, me interesa: ${i.nombre} (${usd(i.precio)})`;
+    return `<article class="pcard"><button class="ph" data-czoom="${esc(i.id)}" aria-label="Ver foto">${src?`<img src="${esc(src)}" alt="${esc(i.nombre)}" loading="lazy">`:"Sin foto"}</button>
+      <span class="pill ${condOf(i)==="Nuevo"?"nuevo":""}">${condOf(i).toUpperCase()}</span><span class="tag">${usd(i.precio)}</span>
+      <div class="pi"><h4>${esc(i.nombre)}</h4>${i.detalle?`<div class="desc">${esc(i.detalle)}</div>`:""}
+      ${t?`<div class="bsp">${bs(i.precio*t)}</div>`:""}<div class="meta">${esc(i.seccion)}${condOf(i)==="Usado"&&i.estado?" · "+esc(i.estado):""}</div>
+      <a class="wa" href="https://wa.me/${CONFIG.WHATSAPP}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Pedir por WhatsApp</a></div></article>`}).join("")
+    : `<div class="empty">${cat.items.length?"Nada con ese filtro.":"Pronto habrá artículos aquí."}</div>`;
+}
+$("#cq").addEventListener("input",renderCat);
+$("#cchips").addEventListener("click",e=>{const c=e.target.closest("[data-cs]");if(c){csec=c.dataset.cs;renderCat()}});
+$("#clist").addEventListener("click",e=>{const z=e.target.closest("[data-czoom]");if(!z)return;const i=cat.items.find(x=>x.id===z.dataset.czoom);const s=i&&imgSrc(i.foto);if(!s)return;$("#zImg").src=s;$("#zTxt").innerHTML=`<b>${esc(i.nombre)}</b> · ${usd(i.precio)}<div style="opacity:.8;font-size:14px">${esc(i.detalle||"")}</div>`;$("#zoom").classList.add("on")});
+window.addEventListener("hashchange",()=>location.reload());
+
+// Exportar catálogo
+$("#catCopy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(catLink());toast("Link copiado: pégalo en WhatsApp o Instagram")}catch{toast(catLink())}});
+const setWa=()=>{$("#catWa").href="https://wa.me/?text="+encodeURIComponent("Mira el catálogo de Todo Usado: "+catLink())};
+setWa();
+const loadScript = src => new Promise((ok,ko)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=ko;document.head.appendChild(s)});
+async function fotoCuadrada(url){
+  try{const r=await fetch(url);const b=await r.blob();const bm=await createImageBitmap(b);const n=600,c=document.createElement("canvas");c.width=n;c.height=n;const x=c.getContext("2d");x.fillStyle="#f3eedf";x.fillRect(0,0,n,n);
+    const k=Math.max(n/bm.width,n/bm.height),w=bm.width*k,h=bm.height*k;x.drawImage(bm,(n-w)/2,(n-h)/2,w,h);return c.toDataURL("image/jpeg",.8)}catch{return null}
+}
+$("#catPdf").addEventListener("click",async()=>{
+  const b=$("#catPdf");b.disabled=true;b.textContent="Armando PDF…";
+  try{
+    if(!window.jspdf) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+    const lista=items.filter(i=>i.cantidad>0).sort((a,b)=>a.seccion.localeCompare(b.seccion,"es")||a.nombre.localeCompare(b.nombre,"es"));
+    if(!lista.length){toast("No hay artículos disponibles");return}
+    const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4"}), W=210, H=297, M=10, G=6, cw=(W-2*M-G)/2, img=cw*0.72, ch=img+30, t=T();
+    const head=()=>{doc.setFillColor(255,207,63);doc.rect(0,0,W,24,"F");doc.setTextColor(27,26,23);doc.setFont("helvetica","bold");doc.setFontSize(22);doc.text("Todo Usado",M,14);
+      doc.setFontSize(9);doc.setFont("helvetica","normal");doc.text("Todo usado en buenas condiciones · Pedidos WhatsApp "+CONFIG.WA_TXT,M,20);
+      doc.setFont("helvetica","bold");doc.text(t?`Tasa BCV ${nf(t)}`:"",W-M,14,{align:"right"});doc.setFont("helvetica","normal");doc.text(new Date().toLocaleDateString("es-VE"),W-M,20,{align:"right"})};
+    const foot=()=>{doc.setFillColor(27,26,23);doc.rect(0,H-12,W,12,"F");doc.setTextColor(255,207,63);doc.setFont("helvetica","bold");doc.setFontSize(10);doc.text("SIN CAMBIOS NI DEVOLUCIONES BAJO NINGÚN CONCEPTO",W/2,H-4.8,{align:"center"})};
+    head();foot();let col=0,y=30;
+    for(let k=0;k<lista.length;k++){const i=lista[k];
+      if(y+ch>H-14){doc.addPage();head();foot();y=30;col=0}
+      const x=M+col*(cw+G);
+      b.textContent=`Armando PDF… ${k+1}/${lista.length}`;
+      const im=imgSrc(i.foto)?await fotoCuadrada(i.foto):null;
+      doc.setDrawColor(232,226,211);doc.roundedRect(x,y,cw,ch,3,3,"S");
+      if(im)doc.addImage(im,"JPEG",x+(cw-img)/2,y+2,img,img);
+      const nuevo=condOf(i)==="Nuevo";doc.setFillColor(...(nuevo?[35,70,216]:[27,26,23]));doc.roundedRect(x+3,y+4,nuevo?16:16,6,3,3,"F");doc.setTextColor(255,255,255);doc.setFontSize(7);doc.setFont("helvetica","bold");doc.text(nuevo?"NUEVO":"USADO",x+11,y+8.2,{align:"center"});
+      let ty=y+img+7;doc.setTextColor(27,26,23);doc.setFontSize(11);doc.text(doc.splitTextToSize(i.nombre,cw-6)[0],x+3,ty);
+      doc.setFont("helvetica","normal");doc.setFontSize(8);doc.setTextColor(107,102,92);doc.text(doc.splitTextToSize(i.detalle||"",cw-6).slice(0,2),x+3,ty+5);
+      doc.setTextColor(27,26,23);doc.setFont("helvetica","bold");doc.setFontSize(13);doc.text(usd(i.precio),x+3,ty+18);
+      if(t){doc.setFontSize(9);doc.setFont("helvetica","normal");doc.text(bs(i.precio*t),x+cw-3,ty+18,{align:"right"})}
+      col=1-col;if(col===0)y+=ch+G;
+    }
+    doc.save(`Catalogo-Todo-Usado-${hoy()}.pdf`);toast("PDF descargado");
+  }catch(err){toast("No se pudo armar el PDF")}
+  finally{b.disabled=false;b.textContent="Descargar PDF"}
+});
 
 // ---------- USUARIOS ----------
 let usuarios=[], uSel=null;
