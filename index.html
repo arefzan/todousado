@@ -519,7 +519,7 @@ function renderInv(){
   const vd = d => items.filter(i=>depOf(i)===d).reduce((a,i)=>a+i.precio*i.cantidad,0);
   $("#invDeps").innerHTML = depChips(invDep,"Todo");
   $("#invStats").innerHTML = [["big","Valor en mercancía",usd(valor)],["","Mercancía Papá",usd(vd("papa"))],["","Mercancía Mamá",usd(vd("mama"))],["","Valor en Bs (BCV)",T()?bs(valor*T()):"—"],["","Piezas",piezas],["","Agotados",items.length-disp.length]].map(([c,l,v])=>`<div class="stat ${c}"><span>${l}</span><b>${esc(v)}</b></div>`).join("");
-  $("#secList").innerHTML = [...new Set([...sections(),"Ropa","Zapatos","Hogar","Cocina","Electrónica","Niños","Herramientas","Otros"])].map(s=>`<option value="${esc(s)}">`).join("");
+  secSug();
   const q=$("#invQ").value.trim().toLowerCase();
   const list=items.filter(i=>(invDep==="todo"||depOf(i)===invDep)&&(!q||(i.nombre+" "+i.seccion+" "+(i.detalle||"")).toLowerCase().includes(q)));
   $("#invBody").innerHTML = list.length ? list.map(i=>{const s=imgSrc(i.foto);return `<tr><td>${s?`<img class="ti" src="${esc(s)}" alt="" loading="lazy">`:""}</td><td class="wrap-c"><b>${esc(i.nombre)}</b><div class="meta">${condOf(i)}${condOf(i)==="Usado"&&i.estado?" · "+esc(i.estado):""}</div></td><td>${DEP[depOf(i)]}</td><td>${esc(i.seccion)}</td>
@@ -533,7 +533,9 @@ function renderInv(){
 }
 function updBs(){const p=Number($("#pPrecio").value);$("#pBs").textContent=p&&T()?"= "+bs(p*T())+" a tasa BCV vigente":""}
 function setPrev(src){$("#pPrev").hidden=!src;if(src)$("#pPrev").src=src;$("#fotoTxt").hidden=!!src}
-function depForm(){if($("#pDep").value==="mama"&&!$("#pSeccion").value)$("#pSeccion").value="Ropa"}
+const SUG={papa:["Electrónica","Celulares","Computación","Audio","Hogar","Juguetes","Herramientas","Otros"],mama:["Ropa usada","Ropa nueva de caballero","Zapatos","Accesorios"]};
+function secSug(){const d=$("#pDep").value;$("#secList").innerHTML=[...new Set([...SUG[d],...items.filter(i=>depOf(i)===d).map(i=>i.seccion)])].map(s=>`<option value="${esc(s)}">`).join("")}
+function depForm(){secSug()}
 function resetForm(){editing=null;newPhoto=null;$("#pForm").reset();$("#pDep").value=invDep==="todo"?"papa":invDep;$("#pCant").value=1;$("#pEstado").value="Muy bueno";$("#estadoRow").hidden=false;setPrev("");$("#formTitle").textContent="Registrar artículo";$("#pCancel").hidden=true;$("#pMsg").textContent="";depForm();updBs()}
 function editItem(id){const i=items.find(x=>x.id===id);if(!i)return;editing=i;newPhoto=null;$("#pDep").value=depOf(i);$("#pNombre").value=i.nombre;$("#pSeccion").value=i.seccion;$("#pPrecio").value=i.precio;$("#pCant").value=i.cantidad;$("#pCond").value=condOf(i);$("#estadoRow").hidden=condOf(i)==="Nuevo";$("#pEstado").value=i.estado||"Muy bueno";$("#pDetalle").value=i.detalle||"";setPrev(imgSrc(i.foto));depForm();$("#formTitle").textContent="Editar artículo";$("#pCancel").hidden=false;$("#pMsg").textContent="";updBs();$("#formTitle").scrollIntoView({behavior:"smooth",block:"start"})}
 const shrink = file => new Promise((ok,ko)=>{const img=new Image();img.onload=()=>{const r=Math.min(1,1000/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*r);c.height=Math.round(img.height*r);c.getContext("2d").drawImage(img,0,0,c.width,c.height);c.toBlob(b=>b?ok(b):ko(new Error("foto")),"image/jpeg",.82);URL.revokeObjectURL(img.src)};img.onerror=ko;img.src=URL.createObjectURL(file)});
