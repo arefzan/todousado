@@ -190,17 +190,20 @@ table.xl{border-collapse:collapse;width:100%;font-size:14px}
 
   <section class="view" id="v-caja">
     <div class="sec-h"><h2 id="cajaTitle">Caja de hoy</h2><input class="f" type="date" id="cajaFecha" style="width:auto" aria-label="Fecha de la caja"></div>
-    <div class="chips" id="cajaDeps"></div>
     <div class="stats" id="cajaStats"></div>
-    <div class="scroll"><table class="xl"><thead><tr><th>Método</th><th class="n">Ventas</th><th class="n">Monto</th><th class="n">Equiv. $</th></tr></thead><tbody id="cajaMet"></tbody><tfoot id="cajaMetT"></tfoot></table></div>
-    <div class="sec-h"><h2>Ventas del día</h2><button class="btn ghost" id="cajaRef">Actualizar</button></div>
+    <div class="scroll"><table class="xl" id="cuadre"></table></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" id="cierreCopy">Copiar cierre</button><a class="btn ghost" id="cierreWa" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Enviar cierre por WhatsApp</a><button class="btn ghost" id="cajaRef">Actualizar</button></div>
+    <p class="meta">Cada monto está en la moneda en que se cobró: Bs para pago móvil, efectivo Bs, punto y transferencia; $ para efectivo $, Zelle y Binance.</p>
+    <div class="sec-h"><h2>Ventas del día</h2></div>
+    <div class="chips" id="cajaDeps"></div>
     <div class="scroll"><table class="xl"><thead><tr><th>Hora</th><th>Artículos</th><th>Método</th><th class="n">Monto</th><th class="n">$</th><th class="hide-s">Vendedor</th><th></th></tr></thead><tbody id="cajaList"></tbody></table></div>
   </section>
 
   <section class="view" id="v-ventas">
     <div class="sec-h"><h2>Caja de ventas</h2><input class="f" type="month" id="mes" style="width:auto" aria-label="Mes"></div>
-    <div class="chips" id="mesDeps"></div>
     <div class="stats" id="mesStats"></div>
+    <div class="scroll" style="margin-bottom:16px"><table class="xl" id="mesCajas"></table></div>
+    <div class="chips" id="mesDeps"></div>
     <div class="scroll"><table class="xl" id="mesTable"></table></div>
     <p class="meta">Los montos en Bs quedan guardados con la tasa BCV del momento de cada venta. Toca un día para ver su caja.</p>
   </section>
@@ -322,7 +325,8 @@ const live = {
   async catalogo(){const {data,error}=await sb.rpc("tu_catalogo");if(error)throw error;return data},
   async autoTasa(){const {data,error}=await sb.functions.invoke("tu-tasa",{body:{}});if(error)throw error;return data},
   async setTasa(v){const {data,error}=await sb.rpc("tu_set_tasa",{p_valor:v});if(error)throw error;return data},
-  async vender(items,metodo,ref){const {data,error}=await sb.rpc("tu_vender_multi",{p_items:items,p_metodo:metodo,p_referencia:ref||null});if(error)throw error;return data},
+  async vender(items,metodo,ref,grupo,tasa,total){const {data,error}=await sb.rpc("tu_vender_multi",{p_items:items,p_metodo:metodo,p_referencia:ref||null,p_grupo:grupo,p_tasa:tasa,p_total:total});if(error)throw error;return data},
+  async ajustar(id,delta){const {data,error}=await sb.rpc("tu_ajustar_stock",{p_id:id,p_delta:delta});if(error)throw error;return data},
   async ventas(desde,hasta){const {data,error}=await sb.from("tu_ventas").select("*").gte("created_at",desde.toISOString()).lt("created_at",hasta.toISOString()).order("created_at",{ascending:false}).limit(5000);if(error)throw error;return data},
   async anular(id){const {error}=await sb.rpc("tu_anular_venta",{p_id:id});if(error)throw error},
   async usuarios(body){const {data,error}=await sb.functions.invoke("tu-usuarios",{body});if(error){let m=error.message;try{const j=await error.context.json();if(j.error)m=j.error}catch{}throw new Error(m)}if(data&&data.error)throw new Error(data.error);return data}
@@ -332,7 +336,10 @@ const api = window.__TU_TEST_API || live;
 // ---------- estado ----------
 let me=null, items=[], tasa=null, cart={}, vsec="Todo", view="vender";
 const DEP={papa:"Electrónica",mama:"Ropa"}, DEPL={papa:"Electrónica",mama:"Ropa"};
-let vdep="todo", cajaDep="papa", mesDep="papa", invDep="todo";
+let vdep="todo", cajaDep="todo", mesDep="todo", invDep="todo";
+const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16)));
+let ventaKey = null;
+const r2 = n => Math.round(Number(n)*100)/100;
 const depOf = x => x && x.departamento==="mama" ? "mama" : "papa";
 const depChips = (cur, all) => (all?[["todo",all]]:[]).concat([["papa",DEPL.papa],["mama",DEPL.mama]]).map(([k,l])=>`<button class="chip" data-dep="${k}" aria-pressed="${k===cur}">${esc(l)}</button>`).join("");
 const isAdmin = () => me && me.rol==="admin";
@@ -446,16 +453,27 @@ function renderVenta(){
     <h3 style="font-size:18px;margin-top:6px">¿Cómo pagó?</h3>
     <div class="metodos">${METODOS.map(([m,c])=>`<button class="met" data-met="${esc(m)}" aria-pressed="${m===metodo}">${esc(m)}<small>${c==="USD"?"en dólares":"en bolívares"}</small></button>`).join("")}</div>
     ${metodo?`<div class="monto"><span>Cobrar en ${MON[metodo]==="USD"?"dólares":"bolívares"}</span><b>${MON[metodo]==="USD"?usd(tot):bs(tot*t)}</b><small>${MON[metodo]==="USD"?(t?"Equivale a "+bs(tot*t):""):usd(tot)+" × tasa BCV "+nf(t)}</small></div>
-      ${!metodo.startsWith("Efectivo")?`<label for="vRef">Referencia (opcional)</label><input class="f" id="vRef" maxlength="40" placeholder="Últimos dígitos">`:""}
+      ${!metodo.startsWith("Efectivo")?`<label for="vRef">Referencia (opcional)</label><input class="f" id="vRef" maxlength="40" placeholder="Últimos dígitos" value="${esc(vRefTxt)}">`:""}
       <div style="margin-top:12px"><button class="btn big green" id="vConfirm" ${t?"":"disabled"}>Confirmar venta</button></div>`:""}
     <div class="msg" id="vMsg"></div>`;
 }
+let confirmando=false, vRefTxt="";
 async function confirmar(){
+  if(confirmando) return; confirmando=true;
   const b=$("#vConfirm"); b.disabled=true; b.textContent="Registrando…";
+  if(!ventaKey) ventaKey=newKey();
+  vRefTxt = $("#vRef")?.value||"";
   try{
-    const v = await api.vender(Object.keys(cart).map(id=>({id,cant:cart[id]})), metodo, $("#vRef")?.value||"");
-    cart={}; metodo=null; await loadProductos(); done = v; renderVenta();
-  }catch(e){ $("#vMsg").textContent = errMsg(e); b.disabled=false; b.textContent="Confirmar venta"; loadProductos(); }
+    const v = await api.vender(Object.keys(cart).map(id=>({id,cant:cart[id]})), metodo, vRefTxt, ventaKey, T(), r2(cartTotal()));
+    if(!v || !v.length) throw new Error("La venta no se guardó. Intenta otra vez.");
+    cart={}; metodo=null; ventaKey=null; vRefTxt=""; done = v; renderVenta(); loadProductos();
+  }catch(e){
+    const m = errMsg(e);
+    if(m.includes("TASA_CAMBIO")){ await loadTasa(); renderVenta(); $("#vMsg").textContent="La tasa BCV se actualizó. Revisa el nuevo monto y confirma otra vez."; }
+    else if(m.includes("PRECIO_CAMBIO")){ await loadProductos(); renderVenta(); $("#vMsg").textContent="Un precio cambió. Revisa el total y confirma otra vez."; }
+    else if(/fetch|network|Failed|internet|timeout/i.test(m)){ renderVenta(); $("#vMsg").textContent="Sin conexión: la venta no se confirmó. Revisa el internet y toca Confirmar otra vez (no se duplica)."; }
+    else { await loadProductos(); renderVenta(); $("#vMsg").textContent=m; }
+  }finally{ confirmando=false; }
 }
 
 // ---------- CAJA ----------
@@ -468,24 +486,46 @@ async function loadCaja(){
   try{ cajaVentas = await api.ventas(...dayRange(f)); }catch{ toast("No se pudo cargar la caja"); cajaVentas=[]; }
   renderCaja();
 }
+const DEPS=["papa","mama"];
+const sumF = (vs,f) => r2(vs.reduce((a,v)=>a+Number(f(v)),0));
+const enMon = (v) => v.moneda==="USD" ? Number(v.total_usd) : Number(v.total_bs);
+function cuadre(vs){ // totales exactos por caja y método
+  const ok=vs.filter(v=>!v.anulada), out={};
+  for(const d of [...DEPS,"todo"]){const dv=ok.filter(v=>d==="todo"||depOf(v)===d);
+    out[d]={n:dv.length, met:Object.fromEntries(METODOS.map(([m])=>[m,sumF(dv.filter(v=>v.metodo===m),enMon)])), bs:sumF(dv.filter(v=>v.moneda==="Bs"),v=>v.total_bs), usd:sumF(dv.filter(v=>v.moneda==="USD"),v=>v.total_usd), eq:sumF(dv,v=>v.total_usd)};}
+  return out;
+}
 function renderCaja(){
+  const c = cuadre(cajaVentas), f=$("#cajaFecha").value||hoy();
+  $("#cajaStats").innerHTML = [["big","Total del día (equiv. $)",usd(c.todo.eq)],["","Caja Electrónica",usd(c.papa.eq)],["","Caja Ropa",usd(c.mama.eq)],["","Ventas",c.todo.n]].map(([k,l,v])=>`<div class="stat ${k}"><span>${l}</span><b>${esc(v)}</b></div>`).join("");
+  const metUsados = METODOS.filter(([m])=>c.todo.met[m]);
+  $("#cuadre").innerHTML = `<thead><tr><th>Método</th><th class="n">Electrónica</th><th class="n">Ropa</th><th class="n">Total</th></tr></thead>
+   <tbody>${metUsados.length?metUsados.map(([m,cur])=>`<tr><td>${esc(m)}</td>${["papa","mama","todo"].map(d=>`<td class="n">${c[d].met[m]?amt(c[d].met[m],cur):""}</td>`).join("")}</tr>`).join(""):`<tr><td colspan="4" class="meta">Sin ventas este día.</td></tr>`}</tbody>
+   <tfoot>
+    <tr><td>Recibido en Bs</td>${["papa","mama","todo"].map(d=>`<td class="n">${bs(c[d].bs)}</td>`).join("")}</tr>
+    <tr><td>Recibido en $</td>${["papa","mama","todo"].map(d=>`<td class="n">${usd(c[d].usd)}</td>`).join("")}</tr>
+    <tr><td>Vendido (equiv. $)</td>${["papa","mama","todo"].map(d=>`<td class="n">${usd(c[d].eq)}</td>`).join("")}</tr>
+    <tr><td>N.º de ventas</td>${["papa","mama","todo"].map(d=>`<td class="n">${c[d].n}</td>`).join("")}</tr>
+   </tfoot>`;
+  $("#cierreWa").href = "https://wa.me/?text="+encodeURIComponent(cierreTxt(c,f));
   $("#cajaDeps").innerHTML = depChips(cajaDep,"Las dos");
   const lista = cajaVentas.filter(v=>cajaDep==="todo"||depOf(v)===cajaDep);
-  const ok = lista.filter(v=>!v.anulada);
-  const totUsd = ok.reduce((a,v)=>a+Number(v.total_usd),0);
-  const enBs = ok.filter(v=>v.moneda==="Bs").reduce((a,v)=>a+Number(v.total_bs),0);
-  const enUsd = ok.filter(v=>v.moneda==="USD").reduce((a,v)=>a+Number(v.total_usd),0);
-  $("#cajaStats").innerHTML = [["big","Vendido (equiv. $)",usd(totUsd)],["","Recibido en Bs",bs(enBs)],["","Recibido en $",usd(enUsd)],["","Ventas",ok.length]].map(([c,l,v])=>`<div class="stat ${c}"><span>${l}</span><b>${esc(v)}</b></div>`).join("");
-  $("#cajaMet").innerHTML = METODOS.map(([m,c])=>{const vs=ok.filter(v=>v.metodo===m);if(!vs.length)return"";
-    return `<tr><td>${esc(m)}</td><td class="n">${vs.length}</td><td class="n">${amt(vs.reduce((a,v)=>a+Number(c==="USD"?v.total_usd:v.total_bs),0),c)}</td><td class="n">${usd(vs.reduce((a,v)=>a+Number(v.total_usd),0))}</td></tr>`}).join("") || `<tr><td colspan="4" class="meta">Sin ventas.</td></tr>`;
-  $("#cajaMetT").innerHTML = ok.length?`<tr><td>Total</td><td class="n">${ok.length}</td><td class="n">${bs(enBs)} + ${usd(enUsd)}</td><td class="n">${usd(totUsd)}</td></tr>`:"";
   $("#cajaList").innerHTML = lista.length ? lista.map(v=>{const d=new Date(v.created_at);
-    return `<tr class="${v.anulada?"anul":""}"><td>${pad(d.getHours())}:${pad(d.getMinutes())}</td>
+    return `<tr class="${v.anulada?"anul":""}"><td>${pad(d.getHours())}:${pad(d.getMinutes())}<div class="meta">#${esc(v.id)}</div></td>
     <td class="wrap-c">${v.items.map(i=>`${esc(i.cant)} × ${esc(i.nombre)}`).join("<br>")}${v.referencia?`<div class="meta">Ref. ${esc(v.referencia)}</div>`:""}</td>
-    <td>${esc(v.metodo)}${cajaDep==="todo"?`<div class="meta">Caja ${DEP[depOf(v)]}</div>`:""}</td><td class="n">${amt(v.moneda==="USD"?v.total_usd:v.total_bs,v.moneda)}</td><td class="n">${usd(v.total_usd)}</td>
+    <td>${esc(v.metodo)}<div class="meta">Caja ${DEP[depOf(v)]}</div></td><td class="n">${amt(enMon(v),v.moneda)}</td><td class="n">${usd(v.total_usd)}</td>
     <td class="hide-s">${esc(v.vendedor_nombre||"")}</td>
     <td>${v.anulada?"Anulada":isAdmin()?`<div class="mini"><button data-anular="${esc(v.id)}">Anular</button></div>`:""}</td></tr>`}).join("")
     : `<tr><td colspan="7" class="meta">Todavía no hay ventas este día.</td></tr>`;
+}
+function cierreTxt(c,f){
+  const L=[`*Cierre Todo Usado — ${f.split("-").reverse().join("/")}*`];
+  if(T()) L.push(`Tasa BCV: ${nf(T())}`);
+  for(const d of DEPS){L.push("",`*CAJA ${DEP[d].toUpperCase()}*`);const ms=METODOS.filter(([m])=>c[d].met[m]);
+    if(!ms.length)L.push("Sin ventas");else ms.forEach(([m,cur])=>L.push(`${m}: ${amt(c[d].met[m],cur)}`));
+    L.push(`Recibido: ${bs(c[d].bs)} + ${usd(c[d].usd)}`,`Vendido (equiv.): ${usd(c[d].eq)} · ${c[d].n} ventas`);}
+  L.push("",`*TOTAL DEL DÍA: ${bs(c.todo.bs)} + ${usd(c.todo.usd)} (equiv. ${usd(c.todo.eq)})*`);
+  return L.join("\n");
 }
 
 // ---------- VENTAS POR DÍA (tipo Excel) ----------
@@ -508,6 +548,10 @@ function renderMes(y,m){
   $("#mesTable").innerHTML = `<thead><tr><th>Día</th><th class="n">Ventas</th>${METODOS.map(([mm,c])=>`<th class="n">${esc(mm)} (${c==="USD"?"$":"Bs"})</th>`).join("")}<th class="n">Total $</th><th class="n">Total Bs</th></tr></thead>
     <tbody>${rows}</tbody>
     <tfoot><tr><td>Total</td><td class="n">${all.length}</td>${METODOS.map(([mm,c])=>`<td class="n">${cell(all,mm,c)}</td>`).join("")}<td class="n">${nf(sum(all,v=>v.total_usd))}</td><td class="n">${nf(sum(all,v=>v.total_bs))}</td></tr></tfoot>`;
+  const cm = cuadre(mesVentas);
+  $("#mesCajas").innerHTML = `<thead><tr><th>Caja</th><th class="n">Ventas</th><th class="n">Recibido Bs</th><th class="n">Recibido $</th><th class="n">Vendido (equiv. $)</th></tr></thead>
+    <tbody>${DEPS.map(d=>`<tr><td>${DEP[d]}</td><td class="n">${cm[d].n}</td><td class="n">${nf(cm[d].bs)}</td><td class="n">${nf(cm[d].usd)}</td><td class="n">${nf(cm[d].eq)}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td>Total</td><td class="n">${cm.todo.n}</td><td class="n">${nf(cm.todo.bs)}</td><td class="n">${nf(cm.todo.usd)}</td><td class="n">${nf(cm.todo.eq)}</td></tr></tfoot>`;
   const piezas = all.reduce((a,v)=>a+v.items.reduce((b,i)=>b+Number(i.cant),0),0);
   $("#mesStats").innerHTML = [["big","Vendido en el mes",usd(sum(all,v=>v.total_usd))],["","Recibido en Bs",bs(sum(all.filter(v=>v.moneda==="Bs"),v=>v.total_bs))],["","Recibido en $",usd(sum(all.filter(v=>v.moneda==="USD"),v=>v.total_usd))],["","Piezas vendidas",piezas]].map(([c,l,v])=>`<div class="stat ${c}"><span>${l}</span><b>${esc(v)}</b></div>`).join("");
 }
@@ -649,12 +693,14 @@ $("#tabs").addEventListener("click",e=>{const t=e.target.closest("[data-v]");if(
 $("#vq").addEventListener("input",renderVender);
 $("#vchips").addEventListener("click",e=>{const c=e.target.closest("[data-s]");if(c){vsec=c.dataset.s;renderVender()}});
 $("#vlist").addEventListener("click",e=>{
+  ventaKey=null;
   const z=e.target.closest("[data-zoom]"); if(z) return openZoom(z.dataset.zoom);
   const b=e.target.closest("[data-add]");if(!b)return;const id=b.dataset.add;cart[id]=(cart[id]||0)+1;renderVender();renderCobrar();toast("Agregado a la venta")});
 $("#zoom").addEventListener("click",e=>{if(e.target.closest("[data-zclose]")||e.target.id==="zoom")$("#zoom").classList.remove("on")});
 $("#cobrarBtn").addEventListener("click",()=>{done=null;renderVenta();openSheet("#ventaSheet")});
 $("#ventaSheet").addEventListener("click",e=>{
   const t=e.target.closest("button");if(!t||t.hasAttribute("data-close"))return;
+  if(t.dataset.dec||t.dataset.inc) ventaKey=null;
   if(t.dataset.dec){cart[t.dataset.dec]--;if(cart[t.dataset.dec]<=0)delete cart[t.dataset.dec];if(!Object.keys(cart).length)closeSheets();else renderVenta();renderVender();renderCobrar()}
   else if(t.dataset.inc){cart[t.dataset.inc]++;renderVenta();renderVender();renderCobrar()}
   else if(t.dataset.met){metodo=t.dataset.met;renderVenta();$("#vConfirm")?.scrollIntoView({behavior:"smooth",block:"end"})}
@@ -666,6 +712,10 @@ $("#tasaBtn").addEventListener("click",()=>{$("#tasaIn").value=tasa?tasa.valor:"
 $("#tasaAuto").addEventListener("click",async()=>{const b=$("#tasaAuto");b.disabled=true;b.textContent="Buscando…";const v=await autoTasa(false);if(v){$("#tasaIn").value=v;closeSheets()}b.disabled=false;b.textContent="Buscar tasa BCV más reciente"});
 $("#tasaSave").addEventListener("click",async()=>{const v=Number($("#tasaIn").value);if(!(v>0)){$("#tasaMsg").textContent="Escribe una tasa válida";return}try{tasa=await api.setTasa(v);renderTasa();renderAll();closeSheets();toast("Tasa guardada: "+nf(v))}catch(e){$("#tasaMsg").textContent=errMsg(e)}});
 $("#cajaFecha").addEventListener("change",loadCaja);
+$("#cierreCopy").addEventListener("click",async()=>{const t=cierreTxt(cuadre(cajaVentas),$("#cajaFecha").value||hoy());try{await navigator.clipboard.writeText(t);toast("Cierre copiado")}catch{toast("No se pudo copiar")}});
+const sheetOpen = () => !!document.querySelector(".sheet.on");
+setInterval(()=>{if(me&&me.rol&&document.visibilityState==="visible"&&!sheetOpen()){loadProductos();if(view==="caja")loadCaja()}},45000);
+document.addEventListener("visibilitychange",()=>{if(me&&me.rol&&document.visibilityState==="visible"){autoTasa(true);if(!sheetOpen())loadProductos()}});
 $("#cajaRef").addEventListener("click",loadCaja);
 $("#cajaList").addEventListener("click",async e=>{const b=e.target.closest("[data-anular]");if(!b)return;
   if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="¿Seguro?";b.style.cssText="background:var(--red);color:#fff;border-color:var(--red)";setTimeout(()=>{if(b.isConnected){b.dataset.sure="";b.textContent="Anular";b.style.cssText=""}},4000);return}
@@ -687,8 +737,9 @@ $("#pForm").addEventListener("submit",async e=>{e.preventDefault();
   const falta=[]; if(!newPhoto&&!(editing&&imgSrc(editing.foto)))falta.push("la foto"); if(!p.nombre)falta.push("el nombre"); if(!p.detalle)falta.push("la descripción"); if(!(p.precio>0))falta.push("el precio"); if(!(p.cantidad>=0))falta.push("la cantidad"); if(!p.seccion)falta.push("la sección");
   if(falta.length){$("#pMsg").textContent="Falta "+falta.join(", ")+".";return}
   const b=$("#pSave");b.disabled=true;b.textContent="Guardando…";$("#pMsg").textContent="";
-  try{if(newPhoto)p.foto=await api.foto(newPhoto); if(editing)p.id=editing.id;
-    await api.guardar(p);toast(editing?"Artículo actualizado":"Artículo registrado");resetForm();await loadProductos()}
+  try{if(newPhoto)p.foto=await api.foto(newPhoto);
+    let delta=0; if(editing){p.id=editing.id;delta=p.cantidad-editing.cantidad;delete p.cantidad}
+    await api.guardar(p); if(delta) await api.ajustar(editing.id,delta);toast(editing?"Artículo actualizado":"Artículo registrado");resetForm();await loadProductos()}
   catch(err){$("#pMsg").textContent="No se pudo guardar. "+errMsg(err)}
   b.disabled=false;b.textContent="Guardar"});
 $("#invBody").addEventListener("click",async e=>{const t=e.target.closest("button");if(!t)return;const d=t.dataset;
@@ -696,7 +747,7 @@ $("#invBody").addEventListener("click",async e=>{const t=e.target.closest("butto
     if(d.e)return editItem(d.e);
     if(d.ask){confirmDel=d.ask;renderInv();setTimeout(()=>{if(confirmDel===d.ask){confirmDel=null;renderInv()}},4000);return}
     if(d.d){confirmDel=null;await api.borrar(d.d);toast("Artículo borrado");return loadProductos()}
-    const id=d.m||d.p;if(!id)return;const i=items.find(x=>x.id===id);await api.guardar({id,cantidad:Math.max(0,i.cantidad+(d.p?1:-1))});await loadProductos();
+    const id=d.m||d.p;if(!id)return;t.disabled=true;await api.ajustar(id,d.p?1:-1);await loadProductos();
   }catch(err){toast("No se pudo guardar")}});
 
 start();
