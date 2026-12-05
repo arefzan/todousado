@@ -237,8 +237,8 @@ table.xl{border-collapse:collapse;width:100%;font-size:14px}
 <div class="sheet" id="ventaSheet" role="dialog" aria-label="Registrar venta"></div>
 <div class="sheet" id="tasaSheet" role="dialog" aria-label="Tasa BCV">
   <div class="sh-h"><h2>Tasa BCV</h2><button class="x" data-close aria-label="Cerrar">✕</button></div>
-  <p class="meta">Las ventas en bolívares se calculan con esta tasa: precio en $ × tasa.</p>
-  <button class="btn ghost" id="tasaAuto" style="width:100%">Buscar tasa BCV de hoy</button>
+  <p class="meta">Se usa siempre la última tasa publicada por el BCV (la del próximo día hábil). Las ventas en bolívares se calculan: precio en $ × tasa.</p>
+  <button class="btn ghost" id="tasaAuto" style="width:100%">Buscar tasa BCV más reciente</button>
   <label for="tasaIn">Tasa (Bs por $)</label>
   <input class="f" id="tasaIn" type="number" min="0" step="0.0001" inputmode="decimal">
   <div style="margin-top:12px"><button class="btn big" id="tasaSave">Guardar tasa</button></div>
@@ -251,10 +251,9 @@ table.xl{border-collapse:collapse;width:100%;font-size:14px}
 {
 const CONFIG = {
   SUPABASE_URL: "https://pabpdemonvuskzfmbfgw.supabase.co",
-  SUPABASE_KEY: "sb_publishable_ZgQkpPOmWgByjBv1dbI0Ng_U73m19h6",
-  TASA_API: "https://ve.dolarapi.com/v1/dolares/oficial"
+  SUPABASE_KEY: "sb_publishable_ZgQkpPOmWgByjBv1dbI0Ng_U73m19h6"
 };
-const METODOS = [["Pago móvil","Bs"],["Punto de venta","Bs"],["Transferencia Bs","Bs"],["Efectivo Bs","Bs"],["Efectivo $","USD"],["Zelle","USD"],["Binance","USD"]];
+const METODOS = [["Pago móvil","Bs"],["Efectivo Bs","Bs"],["Punto de venta","Bs"],["Transferencia","Bs"],["Efectivo $","USD"],["Zelle","USD"],["Binance","USD"]];
 const MON = Object.fromEntries(METODOS);
 
 const $ = s => document.querySelector(s);
@@ -289,6 +288,7 @@ const live = {
   async borrar(id){const {error}=await sb.from("tu_productos").delete().eq("id",id);if(error)throw error},
   async foto(blob){const path=Date.now()+"-"+Math.random().toString(36).slice(2)+".jpg";const {error}=await sb.storage.from("tu-fotos").upload(path,blob,{contentType:"image/jpeg"});if(error)throw error;return sb.storage.from("tu-fotos").getPublicUrl(path).data.publicUrl},
   async tasa(){const {data}=await sb.from("tu_config").select("valor").eq("clave","tasa_bcv").maybeSingle();return data?data.valor:null},
+  async autoTasa(){const {data,error}=await sb.functions.invoke("tu-tasa",{body:{}});if(error)throw error;return data},
   async setTasa(v){const {data,error}=await sb.rpc("tu_set_tasa",{p_valor:v});if(error)throw error;return data},
   async vender(items,metodo,ref){const {data,error}=await sb.rpc("tu_vender",{p_items:items,p_metodo:metodo,p_referencia:ref||null});if(error)throw error;return data},
   async ventas(desde,hasta){const {data,error}=await sb.from("tu_ventas").select("*").gte("created_at",desde.toISOString()).lt("created_at",hasta.toISOString()).order("created_at",{ascending:false}).limit(5000);if(error)throw error;return data},
@@ -321,23 +321,24 @@ async function start(){
   $("#cajaFecha").value = hoy(); $("#cajaFecha").max = hoy(); if(!isAdmin()) $("#cajaFecha").hidden = true;
   const d=new Date(); $("#mes").value = `${d.getFullYear()}-${pad(d.getMonth()+1)}`;
   await loadTasa();
-  if(!tasa || tasa.fecha!==hoy()) autoTasa(true);
+  autoTasa(true);
   await loadProductos();
   show(view);
 }
 async function loadTasa(){ tasa = await api.tasa().catch(()=>null); renderTasa(); }
+const DIAS=["dom","lun","mar","mié","jue","vie","sáb"];
+const fv = () => tasa ? (tasa.fecha_valor||tasa.fecha) : "";
+function fvTxt(){if(!tasa)return"";const [y,m,d]=fv().split("-").map(Number);return `${DIAS[new Date(y,m-1,d).getDay()]} ${pad(d)}/${pad(m)}`}
 function renderTasa(){
   $("#tasaVal").textContent = tasa ? nf(tasa.valor) : "sin tasa";
-  const old = !tasa || tasa.fecha!==hoy();
-  $("#tasaFecha").textContent = tasa ? (old ? "del "+tasa.fecha.split("-").reverse().slice(0,2).join("/") : "hoy") : "";
+  const old = !tasa || fv() < hoy();
+  $("#tasaFecha").textContent = tasa ? fvTxt() : "";
   $("#tasaBtn").classList.toggle("old", old);
 }
-async function fetchBCV(){
-  const r = await fetch(CONFIG.TASA_API,{cache:"no-store"}); if(!r.ok) throw new Error();
-  const j = await r.json(); const v = Number(j.promedio||j.precio||j.venta); if(!(v>0)) throw new Error(); return v;
-}
+// Busca siempre la última tasa publicada por el BCV (la de la próxima fecha valor)
 async function autoTasa(silent){
-  try{ const v=await fetchBCV(); tasa = await api.setTasa(v); renderTasa(); renderAll(); if(!silent) toast("Tasa BCV actualizada: "+nf(v)); return v; }
+  try{ const r=await api.autoTasa(); if(!(r&&r.valor>0)) throw new Error(); await loadTasa(); renderAll();
+    if(!silent) toast(r.guardada?`Tasa BCV del ${fvTxt()}: ${nf(tasa.valor)}`:"Ya tienes la tasa más reciente"); return tasa.valor; }
   catch{ if(!silent) $("#tasaMsg").textContent="No se pudo buscar la tasa automáticamente. Escríbela a mano."; return null; }
 }
 async function loadProductos(){
@@ -401,7 +402,7 @@ function renderVenta(){
     <h3 style="font-size:18px;margin-top:6px">¿Cómo pagó?</h3>
     <div class="metodos">${METODOS.map(([m,c])=>`<button class="met" data-met="${esc(m)}" aria-pressed="${m===metodo}">${esc(m)}<small>${c==="USD"?"en dólares":"en bolívares"}</small></button>`).join("")}</div>
     ${metodo?`<div class="monto"><span>Cobrar en ${MON[metodo]==="USD"?"dólares":"bolívares"}</span><b>${MON[metodo]==="USD"?usd(tot):bs(tot*t)}</b><small>${MON[metodo]==="USD"?(t?"Equivale a "+bs(tot*t):""):usd(tot)+" × tasa BCV "+nf(t)}</small></div>
-      ${MON[metodo]==="Bs"&&metodo!=="Efectivo Bs"||metodo==="Zelle"||metodo==="Binance"?`<label for="vRef">Referencia (opcional)</label><input class="f" id="vRef" maxlength="40" placeholder="Últimos dígitos">`:""}
+      ${!metodo.startsWith("Efectivo")?`<label for="vRef">Referencia (opcional)</label><input class="f" id="vRef" maxlength="40" placeholder="Últimos dígitos">`:""}
       <div style="margin-top:12px"><button class="btn big green" id="vConfirm" ${t?"":"disabled"}>Confirmar venta</button></div>`:""}
     <div class="msg" id="vMsg"></div>`;
 }
@@ -480,7 +481,7 @@ function renderInv(){
   $("#invFoot").innerHTML = list.length?`<tr><td></td><td>Total</td><td></td><td></td><td></td><td class="n">${list.reduce((a,i)=>a+i.cantidad,0)}</td><td class="n">${nf(list.reduce((a,i)=>a+i.precio*i.cantidad,0))}</td><td></td></tr>`:"";
   updBs();
 }
-function updBs(){const p=Number($("#pPrecio").value);$("#pBs").textContent=p&&T()?"= "+bs(p*T())+" a tasa BCV de hoy":""}
+function updBs(){const p=Number($("#pPrecio").value);$("#pBs").textContent=p&&T()?"= "+bs(p*T())+" a tasa BCV vigente":""}
 function setPrev(src){$("#pPrev").hidden=!src;if(src)$("#pPrev").src=src;$("#fotoTxt").hidden=!!src}
 function resetForm(){editing=null;newPhoto=null;$("#pForm").reset();$("#pCant").value=1;$("#pEstado").value="Muy bueno";$("#estadoRow").hidden=false;setPrev("");$("#formTitle").textContent="Registrar artículo";$("#pCancel").hidden=true;$("#pMsg").textContent="";updBs()}
 function editItem(id){const i=items.find(x=>x.id===id);if(!i)return;editing=i;newPhoto=null;$("#pNombre").value=i.nombre;$("#pSeccion").value=i.seccion;$("#pPrecio").value=i.precio;$("#pCant").value=i.cantidad;$("#pCond").value=condOf(i);$("#estadoRow").hidden=condOf(i)==="Nuevo";$("#pEstado").value=i.estado||"Muy bueno";$("#pDetalle").value=i.detalle||"";setPrev(imgSrc(i.foto));$("#formTitle").textContent="Editar artículo";$("#pCancel").hidden=false;$("#pMsg").textContent="";updBs();$("#formTitle").scrollIntoView({behavior:"smooth",block:"start"})}
@@ -541,7 +542,7 @@ $("#ventaSheet").addEventListener("click",e=>{
 document.addEventListener("click",e=>{if(e.target.closest("[data-close]")||e.target.id==="sheetBg"){closeSheets();renderAll()}});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeSheets();$("#zoom").classList.remove("on")}});
 $("#tasaBtn").addEventListener("click",()=>{$("#tasaIn").value=tasa?tasa.valor:"";$("#tasaMsg").textContent="";openSheet("#tasaSheet")});
-$("#tasaAuto").addEventListener("click",async()=>{const b=$("#tasaAuto");b.disabled=true;b.textContent="Buscando…";const v=await autoTasa(false);if(v){$("#tasaIn").value=v;closeSheets()}b.disabled=false;b.textContent="Buscar tasa BCV de hoy"});
+$("#tasaAuto").addEventListener("click",async()=>{const b=$("#tasaAuto");b.disabled=true;b.textContent="Buscando…";const v=await autoTasa(false);if(v){$("#tasaIn").value=v;closeSheets()}b.disabled=false;b.textContent="Buscar tasa BCV más reciente"});
 $("#tasaSave").addEventListener("click",async()=>{const v=Number($("#tasaIn").value);if(!(v>0)){$("#tasaMsg").textContent="Escribe una tasa válida";return}try{tasa=await api.setTasa(v);renderTasa();renderAll();closeSheets();toast("Tasa guardada: "+nf(v))}catch(e){$("#tasaMsg").textContent=errMsg(e)}});
 $("#cajaFecha").addEventListener("change",loadCaja);
 $("#cajaRef").addEventListener("click",loadCaja);
