@@ -211,7 +211,7 @@ table.xl{border-collapse:collapse;width:100%;font-size:14px}
       <div class="box">
         <h3 id="formTitle">Registrar artículo</h3>
         <form id="pForm" novalidate>
-          <label for="pDep">Departamento <i>*</i></label><select class="f" id="pDep"><option value="papa">Papá · Electrónica</option><option value="mama">Mamá · Ropa</option></select>
+          <label for="pDep">Departamento <i>*</i></label><select class="f" id="pDep"><option value="papa">Electrónica</option><option value="mama">Ropa</option></select>
           <label>Foto <i>*</i></label>
           <div class="fotobox" id="fotoBox"><span id="fotoTxt">Toca para tomar o elegir la foto</span><img id="pPrev" alt="Vista previa" hidden><input id="pFoto" type="file" accept="image/*" aria-label="Foto del artículo"></div>
           <label for="pNombre">Nombre <i>*</i></label><input class="f" id="pNombre" maxlength="80" placeholder="Ej. Licuadora Oster">
@@ -331,7 +331,7 @@ const api = window.__TU_TEST_API || live;
 
 // ---------- estado ----------
 let me=null, items=[], tasa=null, cart={}, vsec="Todo", view="vender";
-const DEP={papa:"Papá",mama:"Mamá"}, DEPL={papa:"Papá · Electrónica",mama:"Mamá · Ropa"};
+const DEP={papa:"Electrónica",mama:"Ropa"}, DEPL={papa:"Electrónica",mama:"Ropa"};
 let vdep="todo", cajaDep="papa", mesDep="papa", invDep="todo";
 const depOf = x => x && x.departamento==="mama" ? "mama" : "papa";
 const depChips = (cur, all) => (all?[["todo",all]]:[]).concat([["papa",DEPL.papa],["mama",DEPL.mama]]).map(([k,l])=>`<button class="chip" data-dep="${k}" aria-pressed="${k===cur}">${esc(l)}</button>`).join("");
@@ -518,7 +518,7 @@ function renderInv(){
   const disp=items.filter(i=>i.cantidad>0), piezas=items.reduce((a,i)=>a+i.cantidad,0), valor=items.reduce((a,i)=>a+i.precio*i.cantidad,0);
   const vd = d => items.filter(i=>depOf(i)===d).reduce((a,i)=>a+i.precio*i.cantidad,0);
   $("#invDeps").innerHTML = depChips(invDep,"Todo");
-  $("#invStats").innerHTML = [["big","Valor en mercancía",usd(valor)],["","Mercancía Papá",usd(vd("papa"))],["","Mercancía Mamá",usd(vd("mama"))],["","Valor en Bs (BCV)",T()?bs(valor*T()):"—"],["","Piezas",piezas],["","Agotados",items.length-disp.length]].map(([c,l,v])=>`<div class="stat ${c}"><span>${l}</span><b>${esc(v)}</b></div>`).join("");
+  $("#invStats").innerHTML = [["big","Valor en mercancía",usd(valor)],["","Mercancía Electrónica",usd(vd("papa"))],["","Mercancía Ropa",usd(vd("mama"))],["","Valor en Bs (BCV)",T()?bs(valor*T()):"—"],["","Piezas",piezas],["","Agotados",items.length-disp.length]].map(([c,l,v])=>`<div class="stat ${c}"><span>${l}</span><b>${esc(v)}</b></div>`).join("");
   secSug();
   const q=$("#invQ").value.trim().toLowerCase();
   const list=items.filter(i=>(invDep==="todo"||depOf(i)===invDep)&&(!q||(i.nombre+" "+i.seccion+" "+(i.detalle||"")).toLowerCase().includes(q)));
