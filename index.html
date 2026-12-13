@@ -78,8 +78,11 @@ textarea.f{min-height:76px;resize:vertical}
 .cobrar.on{display:block}
 .cobrar .btn{display:flex;justify-content:space-between;align-items:center;max-width:1240px;margin:0 auto;gap:10px}
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:30;display:none}
-.sheet{position:fixed;left:0;right:0;bottom:0;max-height:92vh;overflow-y:auto;background:var(--bg);z-index:31;border-radius:18px 18px 0 0;padding:16px max(3vw,14px) calc(20px + env(safe-area-inset-bottom));display:none;max-width:640px;margin:0 auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:92vh;max-height:92dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--bg);z-index:31;border-radius:18px 18px 0 0;padding:16px max(3vw,14px) calc(20px + env(safe-area-inset-bottom));display:none;max-width:640px;margin:0 auto}
 .sheet.on,.sheet-bg.on{display:block}
+body.lock{overflow:hidden}
+body.cobrando #v-vender{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+.vcf{position:sticky;bottom:0;background:var(--bg);padding:10px 0 4px;margin-top:12px}
 .sh-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 .x{width:44px;height:44px;border-radius:50%;border:2px solid var(--line);background:transparent;font-size:18px;flex:none}
 .cl{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
@@ -424,15 +427,15 @@ function openZoom(id){const i=items.find(x=>x.id===id);if(!i)return;const s=imgS
 const cartTotal = () => Object.keys(cart).reduce((a,id)=>{const i=items.find(x=>x.id===id);return a+(i?i.precio*cart[id]:0)},0);
 function renderCobrar(){
   const n = Object.values(cart).reduce((a,b)=>a+b,0);
-  $("#cobrarBar").classList.toggle("on", n>0 && view==="vender");
+  $("#cobrarBar").classList.toggle("on", n>0 && view==="vender"); document.body.classList.toggle("cobrando", n>0 && view==="vender");
   $("#cobrarN").textContent = `Cobrar (${n})`;
   $("#cobrarT").textContent = usd(cartTotal()) + (T()?" · "+bs(cartTotal()*T()):"");
 }
 let metodo=null, done=null;
-function openSheet(id){ $("#sheetBg").classList.add("on"); $(id).classList.add("on"); }
-function closeSheets(){ $("#sheetBg").classList.remove("on"); document.querySelectorAll(".sheet").forEach(s=>s.classList.remove("on")); done=null; }
+function openSheet(id){ document.body.classList.add("lock"); $("#sheetBg").classList.add("on"); $(id).classList.add("on"); }
+function closeSheets(){ document.body.classList.remove("lock"); $("#sheetBg").classList.remove("on"); document.querySelectorAll(".sheet").forEach(s=>s.classList.remove("on")); done=null; }
 function renderVenta(){
-  const el = $("#ventaSheet");
+  const el = $("#ventaSheet"), st0 = el.scrollTop;
   if(done){
     const d0=done[0], m=d0.moneda, totU=done.reduce((a,v)=>a+Number(v.total_usd),0), totB=done.reduce((a,v)=>a+Number(v.total_bs),0);
     el.innerHTML = `<div class="sh-h"><h2>Venta registrada</h2><button class="x" data-close aria-label="Cerrar">✕</button></div>
@@ -454,8 +457,9 @@ function renderVenta(){
     <div class="metodos">${METODOS.map(([m,c])=>`<button class="met" data-met="${esc(m)}" aria-pressed="${m===metodo}">${esc(m)}<small>${c==="USD"?"en dólares":"en bolívares"}</small></button>`).join("")}</div>
     ${metodo?`<div class="monto"><span>Cobrar en ${MON[metodo]==="USD"?"dólares":"bolívares"}</span><b>${MON[metodo]==="USD"?usd(tot):bs(tot*t)}</b><small>${MON[metodo]==="USD"?(t?"Equivale a "+bs(tot*t):""):usd(tot)+" × tasa BCV "+nf(t)}</small></div>
       ${!metodo.startsWith("Efectivo")?`<label for="vRef">Referencia (opcional)</label><input class="f" id="vRef" maxlength="40" placeholder="Últimos dígitos" value="${esc(vRefTxt)}">`:""}
-      <div style="margin-top:12px"><button class="btn big green" id="vConfirm" ${t?"":"disabled"}>Confirmar venta</button></div>`:""}
+      <div class="vcf"><button class="btn big green" id="vConfirm" ${t?"":"disabled"}>Confirmar venta</button></div>`:""}
     <div class="msg" id="vMsg"></div>`;
+  el.scrollTop = st0;
 }
 let confirmando=false, vRefTxt="";
 async function confirmar(){
