@@ -208,6 +208,14 @@ table.xl{border-collapse:collapse;width:100%;font-size:14px}
     <div class="scroll" style="margin-bottom:16px"><table class="xl" id="mesCajas"></table></div>
     <div class="chips" id="mesDeps"></div>
     <div class="scroll"><table class="xl" id="mesTable"></table></div>
+    <h3 style="margin:18px 0 6px">Comisiones por fechas</h3>
+    <div style="display:grid;grid-template-columns:1fr 1fr 90px;gap:8px;align-items:end">
+      <div><label for="cDesde" style="margin:0">Desde</label><input class="f" type="date" id="cDesde"></div>
+      <div><label for="cHasta" style="margin:0">Hasta</label><input class="f" type="date" id="cHasta"></div>
+      <div><label for="cPct" style="margin:0">% comisión</label><input class="f" id="cPct" inputmode="decimal" placeholder="10"></div>
+    </div>
+    <div class="scroll" style="margin-top:8px"><table class="xl" id="comTable"></table></div>
+    <p class="meta">La comisión se calcula sobre lo vendido (equiv. $) sin contar ventas anuladas.</p>
     <p class="meta">Los montos en Bs quedan guardados con la tasa BCV del momento de cada venta. Toca un día para ver su caja.</p>
   </section>
 
@@ -398,7 +406,7 @@ async function loadProductos(){
 function show(v){
   view=v; document.querySelectorAll(".view").forEach(s=>s.classList.toggle("on",s.id==="v-"+v));
   document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-selected",t.dataset.v===v));
-  if(v==="caja") loadCaja(); if(v==="ventas") loadMes(); if(v==="usu") loadUsu(); renderAll(); window.scrollTo(0,0);
+  if(v==="caja") loadCaja(); if(v==="ventas"){ loadMes(); loadCom(); } if(v==="usu") loadUsu(); renderAll(); window.scrollTo(0,0);
 }
 function renderAll(){ if(view==="vender") renderVender(); if(view==="inv") renderInv(); renderCobrar(); }
 
@@ -738,6 +746,25 @@ $("#cajaList").addEventListener("click",async e=>{const b=e.target.closest("[dat
   if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="¿Seguro?";b.style.cssText="background:var(--red);color:#fff;border-color:var(--red)";setTimeout(()=>{if(b.isConnected){b.dataset.sure="";b.textContent="Anular";b.style.cssText=""}},4000);return}
   try{await api.anular(Number(b.dataset.anular));toast("Venta anulada y mercancía devuelta");await loadCaja();await loadProductos()}catch(err){toast(errMsg(err))}});
 $("#mes").addEventListener("change",loadMes);
+let comVentas=[];
+async function loadCom(){
+  const d=$("#cDesde").value, h=$("#cHasta").value; if(!d||!h) return;
+  if(d>h){ $("#comTable").innerHTML='<tbody><tr><td class="meta">La fecha "Desde" debe ser antes de "Hasta".</td></tr></tbody>'; return; }
+  try{ comVentas=(await api.ventas(dayRange(d)[0],dayRange(h)[1])).filter(v=>!v.anulada); }catch{ toast("No se pudieron cargar las ventas"); comVentas=[]; }
+  renderCom();
+}
+function renderCom(){
+  const pct=Number(String($("#cPct").value).replace(",","."))||0;
+  const sum=(vs)=>vs.reduce((a,v)=>a+Number(v.total_usd),0);
+  const rows=DEPS.map(dp=>{const vs=comVentas.filter(v=>depOf(v)===dp);return [DEP[dp],vs.length,sum(vs)]});
+  const n=comVentas.length, tot=sum(comVentas), com=tot*pct/100;
+  $("#comTable").innerHTML=`<thead><tr><th>Caja</th><th class="n">Ventas</th><th class="n">Vendido $</th><th class="n">Comisión $</th></tr></thead>
+    <tbody>${rows.map(([a,b,c])=>`<tr><td>${esc(a)}</td><td class="n">${b}</td><td class="n">${nf(c)}</td><td class="n">${pct?nf(c*pct/100):""}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td>Total</td><td class="n">${n}</td><td class="n">${nf(tot)}</td><td class="n"><b>${pct?nf(com):"—"}</b></td></tr>${pct&&T()?`<tr><td colspan="3">Comisión en Bs (tasa ${nf(T())})</td><td class="n">${nf(com*T())}</td></tr>`:""}</tfoot>`;
+}
+(()=>{const n=new Date(); $("#cDesde").value=ymd(new Date(n.getFullYear(),n.getMonth(),1)); $("#cHasta").value=ymd(n); try{$("#cPct").value=localStorage.getItem("tu_pct")||""}catch{}})();
+$("#cDesde").addEventListener("change",loadCom); $("#cHasta").addEventListener("change",loadCom);
+$("#cPct").addEventListener("input",()=>{try{localStorage.setItem("tu_pct",$("#cPct").value)}catch{} renderCom()});
 $("#mesTable").addEventListener("click",e=>{const r=e.target.closest("[data-dia]");if(!r)return;$("#cajaFecha").value=r.dataset.dia;show("caja")});
 $("#invQ").addEventListener("input",renderInv);
 $("#pPrecio").addEventListener("input",updBs);
