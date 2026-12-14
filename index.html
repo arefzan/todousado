@@ -458,7 +458,7 @@ function renderVenta(){
     ${isAdmin()?`<div class="vfv" style="display:grid;gap:6px;margin:10px 0;padding:10px;border:1px dashed var(--line);border-radius:12px">
       <label for="vFecha" style="margin:0">Fecha de la venta</label><input class="f" type="date" id="vFecha" value="${esc(vFecha||hoy())}" max="${hoy()}">
       ${esPasada()?`<label for="vTasa" style="margin:0">Tasa BCV de ese día</label><input class="f" id="vTasa" inputmode="decimal" placeholder="Ej. ${T()?nf(T()):"60,00"}" value="${esc(vTasaTxt)}"><div class="meta">Venta pasada: se guarda con esa fecha y esa tasa.</div>`:""}
-      <label for="vVend" style="margin:0">Vendedor (para comisión)</label><select class="f" id="vVend"><option value="">Yo (${esc(me.nombre||"admin")})</option>${vUsers.filter(u=>!u.yo).map(u=>`<option value="${esc(u.user_id)}" ${vVend===u.user_id?"selected":""}>${esc(u.nombre)}</option>`).join("")}</select></div>`:""}
+      <label for="vVend" style="margin:0">Vendedor (para comisión)</label><select class="f" id="vVend"><option value="">Yo (${esc(me.nombre||"admin")})</option>${vUsers.filter(u=>!u.yo).map(u=>`<option value="${esc(u.user_id)}" ${(vVend||vendGet())===u.user_id?"selected":""}>${esc(u.nombre)}</option>`).join("")}</select></div>`:""}
     <h3 style="font-size:18px;margin-top:6px">¿Cómo pagó?</h3>
     <div class="metodos">${METODOS.map(([m,c])=>`<button class="met" data-met="${esc(m)}" aria-pressed="${m===metodo}">${esc(m)}<small>${c==="USD"?"en dólares":"en bolívares"}</small></button>`).join("")}</div>
     ${metodo?`<div class="monto"><span>Cobrar en ${MON[metodo]==="USD"?"dólares":"bolívares"}</span><b>${MON[metodo]==="USD"?usd(tot):bs(tot*t)}</b><small>${MON[metodo]==="USD"?(t?"Equivale a "+bs(tot*t):""):usd(tot)+" × tasa BCV "+nf(t)}</small></div>
@@ -469,6 +469,8 @@ function renderVenta(){
 }
 let confirmando=false, vRefTxt="";
 let vFecha="", vVend="", vTasaTxt="", vUsers=[];
+const vendGet=()=>{try{return localStorage.getItem("tu_vend")||""}catch{return ""}};
+const vendSet=v=>{try{localStorage.setItem("tu_vend",v||"")}catch{}};
 const esPasada = () => isAdmin() && vFecha && vFecha < hoy();
 const tasaVenta = () => esPasada() ? (Number(String(vTasaTxt).replace(",","."))||0) : T();
 async function cargarVendedores(){ if(!isAdmin()||vUsers.length) return; try{ vUsers=((await api.usuarios({accion:"listar"})).usuarios||[]); if($("#ventaSheet").classList.contains("on")&&!done) renderVenta() }catch{} }
@@ -479,7 +481,7 @@ async function confirmar(){
   vRefTxt = $("#vRef")?.value||"";
   try{
     if(esPasada() && !(tasaVenta()>0)) throw new Error("Escribe la tasa BCV de ese día");
-    const v = await api.vender(Object.keys(cart).map(id=>({id,cant:cart[id]})), metodo, vRefTxt, ventaKey, tasaVenta(), r2(cartTotal()), esPasada()?vFecha:null, vVend||null);
+    const v = await api.vender(Object.keys(cart).map(id=>({id,cant:cart[id]})), metodo, vRefTxt, ventaKey, tasaVenta(), r2(cartTotal()), esPasada()?vFecha:null, (vVend||vendGet())||null);
     if(!v || !v.length) throw new Error("La venta no se guardó. Intenta otra vez.");
     cart={}; metodo=null; ventaKey=null; vRefTxt=""; vFecha=""; vVend=""; vTasaTxt=""; done = v; renderVenta(); loadProductos();
   }catch(e){
@@ -719,7 +721,7 @@ $("#cobrarBtn").addEventListener("click",()=>{done=null;renderVenta();openSheet(
 $("#ventaSheet").addEventListener("change",e=>{
   const id=e.target.id; if(id==="vFecha"){vFecha=e.target.value===hoy()?"":e.target.value; if(esPasada()&&!vTasaTxt&&T())vTasaTxt=String(T()); ventaKey=null; renderVenta()}
   else if(id==="vTasa"){vTasaTxt=e.target.value; ventaKey=null; renderVenta()}
-  else if(id==="vVend"){vVend=e.target.value; ventaKey=null}
+  else if(id==="vVend"){vVend=e.target.value; vendSet(vVend); ventaKey=null}
 });
 $("#ventaSheet").addEventListener("click",e=>{
   const t=e.target.closest("button");if(!t||t.hasAttribute("data-close"))return;
