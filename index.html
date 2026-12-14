@@ -208,6 +208,8 @@ table.xl{border-collapse:collapse;width:100%;font-size:14px}
     <div class="scroll" style="margin-bottom:16px"><table class="xl" id="mesCajas"></table></div>
     <div class="chips" id="mesDeps"></div>
     <div class="scroll"><table class="xl" id="mesTable"></table></div>
+    <h3 style="margin:16px 0 6px">Por vendedor (comisiones)</h3>
+    <div class="scroll"><table class="xl" id="mesVend"></table></div>
     <p class="meta">Los montos en Bs quedan guardados con la tasa BCV del momento de cada venta. Toca un día para ver su caja.</p>
   </section>
 
@@ -328,7 +330,7 @@ const live = {
   async catalogo(){const {data,error}=await sb.rpc("tu_catalogo");if(error)throw error;return data},
   async autoTasa(){const {data,error}=await sb.functions.invoke("tu-tasa",{body:{}});if(error)throw error;return data},
   async setTasa(v){const {data,error}=await sb.rpc("tu_set_tasa",{p_valor:v});if(error)throw error;return data},
-  async vender(items,metodo,ref,grupo,tasa,total){const {data,error}=await sb.rpc("tu_vender_multi",{p_items:items,p_metodo:metodo,p_referencia:ref||null,p_grupo:grupo,p_tasa:tasa,p_total:total});if(error)throw error;return data},
+  async vender(items,metodo,ref,grupo,tasa,total,fecha,vend){const {data,error}=await sb.rpc("tu_vender_multi",{p_items:items,p_metodo:metodo,p_referencia:ref||null,p_grupo:grupo,p_tasa:tasa,p_total:total,p_fecha:fecha||null,p_vendedor:vend||null});if(error)throw error;return data},
   async ajustar(id,delta){const {data,error}=await sb.rpc("tu_ajustar_stock",{p_id:id,p_delta:delta});if(error)throw error;return data},
   async ventas(desde,hasta){const {data,error}=await sb.from("tu_ventas").select("*").gte("created_at",desde.toISOString()).lt("created_at",hasta.toISOString()).order("created_at",{ascending:false}).limit(5000);if(error)throw error;return data},
   async anular(id){const {error}=await sb.rpc("tu_anular_venta",{p_id:id});if(error)throw error},
@@ -433,7 +435,7 @@ function renderCobrar(){
 }
 let metodo=null, done=null;
 function openSheet(id){ document.body.classList.add("lock"); $("#sheetBg").classList.add("on"); $(id).classList.add("on"); }
-function closeSheets(){ document.body.classList.remove("lock"); $("#sheetBg").classList.remove("on"); document.querySelectorAll(".sheet").forEach(s=>s.classList.remove("on")); done=null; }
+function closeSheets(){ vFecha=""; vVend=""; vTasaTxt=""; document.body.classList.remove("lock"); $("#sheetBg").classList.remove("on"); document.querySelectorAll(".sheet").forEach(s=>s.classList.remove("on")); done=null; }
 function renderVenta(){
   const el = $("#ventaSheet"), st0 = el.scrollTop;
   if(done){
@@ -445,7 +447,7 @@ function renderVenta(){
     <div style="margin-top:12px"><button class="btn big" data-close>Nueva venta</button></div>`;
     return;
   }
-  const ids = Object.keys(cart), tot = cartTotal(), t=T();
+  const ids = Object.keys(cart), tot = cartTotal(), t=tasaVenta();
   el.innerHTML = `<div class="sh-h"><h2>Registrar venta</h2><button class="x" data-close aria-label="Cerrar">✕</button></div>
     ${ids.map(id=>{const i=items.find(x=>x.id===id), s=imgSrc(i.foto);return `<div class="cl"><div class="t">${s?`<img src="${esc(s)}" alt="">`:""}</div><div><b>${esc(i.nombre)}</b><div class="meta">${usd(i.precio)} c/u</div>
       <div class="qty"><button data-dec="${esc(id)}" aria-label="Quitar uno">−</button><b>${cart[id]}</b><button data-inc="${esc(id)}" aria-label="Sumar uno" ${cart[id]>=i.cantidad?"disabled":""}>+</button></div></div>
@@ -453,6 +455,10 @@ function renderVenta(){
     ${(()=>{const sub={};ids.forEach(id=>{const i=items.find(x=>x.id===id);sub[depOf(i)]=(sub[depOf(i)]||0)+i.precio*cart[id]});const k=Object.keys(sub);return k.length>1?`<div class="meta" style="margin-top:10px">Se divide en dos cajas: ${k.map(d=>`Caja ${DEP[d]} ${usd(sub[d])}`).join(" · ")}</div>`:`<div class="meta" style="margin-top:10px">Va a la caja de ${DEP[k[0]]}</div>`})()}
     <div class="tot"><span>Total en $</span><b>${usd(tot)}</b><span>Tasa BCV</span><b>${t?nf(t):"falta"}</b><span class="grand">Total Bs</span><b class="grand">${t?bs(tot*t):"—"}</b></div>
     ${t?"":`<div class="msg">Falta la tasa BCV. Tócala arriba para cargarla antes de vender.</div>`}
+    ${isAdmin()?`<div class="vfv" style="display:grid;gap:6px;margin:10px 0;padding:10px;border:1px dashed var(--line);border-radius:12px">
+      <label for="vFecha" style="margin:0">Fecha de la venta</label><input class="f" type="date" id="vFecha" value="${esc(vFecha||hoy())}" max="${hoy()}">
+      ${esPasada()?`<label for="vTasa" style="margin:0">Tasa BCV de ese día</label><input class="f" id="vTasa" inputmode="decimal" placeholder="Ej. ${T()?nf(T()):"60,00"}" value="${esc(vTasaTxt)}"><div class="meta">Venta pasada: se guarda con esa fecha y esa tasa.</div>`:""}
+      <label for="vVend" style="margin:0">Vendedor (para comisión)</label><select class="f" id="vVend"><option value="">Yo (${esc(me.nombre||"admin")})</option>${vUsers.filter(u=>!u.yo).map(u=>`<option value="${esc(u.user_id)}" ${vVend===u.user_id?"selected":""}>${esc(u.nombre)}</option>`).join("")}</select></div>`:""}
     <h3 style="font-size:18px;margin-top:6px">¿Cómo pagó?</h3>
     <div class="metodos">${METODOS.map(([m,c])=>`<button class="met" data-met="${esc(m)}" aria-pressed="${m===metodo}">${esc(m)}<small>${c==="USD"?"en dólares":"en bolívares"}</small></button>`).join("")}</div>
     ${metodo?`<div class="monto"><span>Cobrar en ${MON[metodo]==="USD"?"dólares":"bolívares"}</span><b>${MON[metodo]==="USD"?usd(tot):bs(tot*t)}</b><small>${MON[metodo]==="USD"?(t?"Equivale a "+bs(tot*t):""):usd(tot)+" × tasa BCV "+nf(t)}</small></div>
@@ -462,15 +468,20 @@ function renderVenta(){
   el.scrollTop = st0;
 }
 let confirmando=false, vRefTxt="";
+let vFecha="", vVend="", vTasaTxt="", vUsers=[];
+const esPasada = () => isAdmin() && vFecha && vFecha < hoy();
+const tasaVenta = () => esPasada() ? (Number(String(vTasaTxt).replace(",","."))||0) : T();
+async function cargarVendedores(){ if(!isAdmin()||vUsers.length) return; try{ vUsers=((await api.usuarios({accion:"listar"})).usuarios||[]); if($("#ventaSheet").classList.contains("on")&&!done) renderVenta() }catch{} }
 async function confirmar(){
   if(confirmando) return; confirmando=true;
   const b=$("#vConfirm"); b.disabled=true; b.textContent="Registrando…";
   if(!ventaKey) ventaKey=newKey();
   vRefTxt = $("#vRef")?.value||"";
   try{
-    const v = await api.vender(Object.keys(cart).map(id=>({id,cant:cart[id]})), metodo, vRefTxt, ventaKey, T(), r2(cartTotal()));
+    if(esPasada() && !(tasaVenta()>0)) throw new Error("Escribe la tasa BCV de ese día");
+    const v = await api.vender(Object.keys(cart).map(id=>({id,cant:cart[id]})), metodo, vRefTxt, ventaKey, tasaVenta(), r2(cartTotal()), esPasada()?vFecha:null, vVend||null);
     if(!v || !v.length) throw new Error("La venta no se guardó. Intenta otra vez.");
-    cart={}; metodo=null; ventaKey=null; vRefTxt=""; done = v; renderVenta(); loadProductos();
+    cart={}; metodo=null; ventaKey=null; vRefTxt=""; vFecha=""; vVend=""; vTasaTxt=""; done = v; renderVenta(); loadProductos();
   }catch(e){
     const m = errMsg(e);
     if(m.includes("TASA_CAMBIO")){ await loadTasa(); renderVenta(); $("#vMsg").textContent="La tasa BCV se actualizó. Revisa el nuevo monto y confirma otra vez."; }
@@ -552,6 +563,9 @@ function renderMes(y,m){
   $("#mesTable").innerHTML = `<thead><tr><th>Día</th><th class="n">Ventas</th>${METODOS.map(([mm,c])=>`<th class="n">${esc(mm)} (${c==="USD"?"$":"Bs"})</th>`).join("")}<th class="n">Total $</th><th class="n">Total Bs</th></tr></thead>
     <tbody>${rows}</tbody>
     <tfoot><tr><td>Total</td><td class="n">${all.length}</td>${METODOS.map(([mm,c])=>`<td class="n">${cell(all,mm,c)}</td>`).join("")}<td class="n">${nf(sum(all,v=>v.total_usd))}</td><td class="n">${nf(sum(all,v=>v.total_bs))}</td></tr></tfoot>`;
+  const pv = {}; for(const v of all){const k=v.vendedor_nombre||"—"; (pv[k]=pv[k]||{n:0,usd:0}); pv[k].n++; pv[k].usd+=Number(v.total_usd)}
+  const pk = Object.keys(pv).sort((a,b)=>pv[b].usd-pv[a].usd);
+  $("#mesVend").innerHTML = `<thead><tr><th>Vendedor</th><th class="n">Ventas</th><th class="n">Vendido $</th></tr></thead><tbody>${pk.map(k=>`<tr><td>${esc(k)}</td><td class="n">${pv[k].n}</td><td class="n">${nf(pv[k].usd)}</td></tr>`).join("")||'<tr><td colspan="3" class="meta">Sin ventas</td></tr>'}</tbody><tfoot><tr><td>Total</td><td class="n">${all.length}</td><td class="n">${nf(sum(all,v=>v.total_usd))}</td></tr></tfoot>`;
   const cm = cuadre(mesVentas);
   $("#mesCajas").innerHTML = `<thead><tr><th>Caja</th><th class="n">Ventas</th><th class="n">Recibido Bs</th><th class="n">Recibido $</th><th class="n">Vendido (equiv. $)</th></tr></thead>
     <tbody>${DEPS.map(d=>`<tr><td>${DEP[d]}</td><td class="n">${cm[d].n}</td><td class="n">${nf(cm[d].bs)}</td><td class="n">${nf(cm[d].usd)}</td><td class="n">${nf(cm[d].eq)}</td></tr>`).join("")}</tbody>
@@ -701,7 +715,12 @@ $("#vlist").addEventListener("click",e=>{
   const z=e.target.closest("[data-zoom]"); if(z) return openZoom(z.dataset.zoom);
   const b=e.target.closest("[data-add]");if(!b)return;const id=b.dataset.add;cart[id]=(cart[id]||0)+1;renderVender();renderCobrar();toast("Agregado a la venta")});
 $("#zoom").addEventListener("click",e=>{if(e.target.closest("[data-zclose]")||e.target.id==="zoom")$("#zoom").classList.remove("on")});
-$("#cobrarBtn").addEventListener("click",()=>{done=null;renderVenta();openSheet("#ventaSheet")});
+$("#cobrarBtn").addEventListener("click",()=>{done=null;renderVenta();openSheet("#ventaSheet");cargarVendedores()});
+$("#ventaSheet").addEventListener("change",e=>{
+  const id=e.target.id; if(id==="vFecha"){vFecha=e.target.value===hoy()?"":e.target.value; if(esPasada()&&!vTasaTxt&&T())vTasaTxt=String(T()); ventaKey=null; renderVenta()}
+  else if(id==="vTasa"){vTasaTxt=e.target.value; ventaKey=null; renderVenta()}
+  else if(id==="vVend"){vVend=e.target.value; ventaKey=null}
+});
 $("#ventaSheet").addEventListener("click",e=>{
   const t=e.target.closest("button");if(!t||t.hasAttribute("data-close"))return;
   if(t.dataset.dec||t.dataset.inc) ventaKey=null;
